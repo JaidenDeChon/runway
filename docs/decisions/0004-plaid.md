@@ -146,7 +146,9 @@ Because a slot can never be recovered, these hold everywhere:
   posted one that replaces it (`pending_transaction_id`).
 - **Two years of history on first link** (`days_requested: 730`, set when
   the link token is created). This gives matching and detection something to
-  learn from.
+  learn from. An Item's history depth is fixed when it is linked, so phase 1's
+  link tokens already request Transactions this way. Otherwise phase 2 would
+  need re-links, and each one spends a Trial slot.
 - **Amounts** are converted to integer cents at the server edge, by parsing
   the decimal text, never by multiplying a float. Plaid's sign is the
   opposite of Runway's (Plaid: positive means money out), and the mapper
@@ -288,23 +290,23 @@ Each phase's screens wait for their design export in `docs/design/`. The
 briefs for Claude Design are in `docs/design/_briefs/`.
 
 0. **This ADR, the design briefs and `.env.example`.**
-1. **Connect and balances.** Link, update mode, adopt or create accounts,
+1. **Connect and balances** ([#105](https://github.com/JaidenDeChon/runway/issues/105)). Link, update mode, adopt or create accounts,
    per-account mode switching, the allowlist, the daily reading, needs
    reconnect, the stale-warning changes, the time zone prompt, and
    onboarding's connect path.
-2. **Transactions.** Storage and sync, two years of history, `/transactions`,
+2. **Transactions** ([#106](https://github.com/JaidenDeChon/runway/issues/106)). Storage and sync, two years of history, `/transactions`,
    the engine drawing the past from real transactions, and transfers (#56)
    with the recurring `transfer` kind.
-3. **Matching (#26).** Scoring, automatic matches, *Needs review*, linking and
+3. **Matching** ([#107](https://github.com/JaidenDeChon/runway/issues/107), delivering #26). Scoring, automatic matches, *Needs review*, linking and
    unmatching by hand, learned hints, late occurrences, and the dashboard
    additions.
-4. **Detection.** Recurring suggestions and per-account spending rates.
+4. **Detection** ([#108](https://github.com/JaidenDeChon/runway/issues/108)). Recurring suggestions and per-account spending rates.
 
 ---
 
 ## Consequences
 
-- **#25 stays closed.** The phase issues replace it.
+- **#25 stays closed.** The phase issues (#105 to #108) replace it.
 - **#26 is delivered by phase 3** and closes when that phase lands.
 - **#56 moves into phase 2.** Card payments make it necessary now:
   without transfers, linking a credit card counts its spending twice.
