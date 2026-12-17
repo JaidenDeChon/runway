@@ -6,6 +6,11 @@ Issue [#24](https://github.com/JaidenDeChon/runway/issues/24). Branch
 
 > ## ⚠ Superseded — historical evidence, not live guidance
 >
+> **Update, 2026-12-17:** Runway now connects banks through Plaid, on its
+> free Trial plan. See [`../decisions/0004-plaid.md`](../decisions/0004-plaid.md).
+> Plaid was outside this spike's scope, so nothing below evaluates it. The
+> rest of this notice describes the earlier decision.
+>
 > **The outcome is: no bank aggregator is adopted.** Not SimpleFIN, not
 > Stripe Financial Connections, not Teller. CSV/OFX import
 > ([#22](https://github.com/JaidenDeChon/runway/issues/22)) is the automation

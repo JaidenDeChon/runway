@@ -46,3 +46,12 @@ typed amount is still covered by editing that one occurrence (#15).
   not a prediction, and predates #18.
 - `docs/design/recurring-items/spec.md` keeps its prediction sections as
   history, with a notice at the top saying they are not to be built.
+
+## Later
+
+[ADR 0004](./0004-plaid.md) (2026-12-17) brings in bank transactions through
+Plaid and uses them to measure each account's unscheduled spending. That does
+not reopen this decision: recurring rules keep typed amounts, and nothing
+averages a paycheck or a bill. When phase 3 of 0004 matches a transaction to
+an occurrence, it records that one occurrence's actual figures, the same as a
+hand edit does today.
