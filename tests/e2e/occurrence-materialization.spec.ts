@@ -26,12 +26,35 @@ import { expect, gotoHydrated, test } from './fixtures'
 const PLANTED_ACCOUNT_NAME = 'E2E Materialization Horizon Checking'
 const PLANTED_RULE_NAME = 'E2E Materialization Horizon Rent'
 
+/**
+ * Today, or `days` from it, as `YYYY-MM-DD` — the same helper
+ * `recurring-items.spec.ts` and `occurrence-editor.spec.ts` each carry, for
+ * the same reasons (UTC whole-day arithmetic; Playwright's runtime does not
+ * resolve `~~/`, so `domain/dates.ts` cannot be imported).
+ *
+ * This file used literal dates once, and that was a time bomb:
+ * materialization keeps `today - 90` to `today + 365`
+ * (`domain/materialization.ts`), so an anchor of `2026-08-20` left the window
+ * on 2026-11-18 and the assertion below went red with no code change at all.
+ * Every date here is relative to the run instead.
+ */
+function isoDaysFromToday(days: number): string {
+  const MS_PER_DAY = 86_400_000
+  const todayUtcMidnight = Math.floor(Date.now() / MS_PER_DAY) * MS_PER_DAY
+  return new Date(todayUtcMidnight + days * MS_PER_DAY).toISOString().slice(0, 10)
+}
+
+// Fifteen days back: inside the 90-day lookback with a wide margin, and far
+// enough from today that a run straddling UTC midnight cannot move it out.
+const PLANTED_ANCHOR = isoDaysFromToday(-15)
+const PLANTED_BALANCE_AS_OF = isoDaysFromToday(-20)
+
 async function plantRuleOutsideTheApp(): Promise<void> {
   const sql = adminSql()
   try {
     const [account] = await sql<{ id: string }[]>`
       insert into public.accounts (user_id, name, color, balance_cents, balance_as_of)
-      values (${USER_D.id}, ${PLANTED_ACCOUNT_NAME}, 'chart-2', 100_000, '2026-08-15')
+      values (${USER_D.id}, ${PLANTED_ACCOUNT_NAME}, 'chart-2', 100_000, ${PLANTED_BALANCE_AS_OF})
       returning id
     `
     if (!account) throw new Error('could not plant the probe account')
@@ -43,7 +66,7 @@ async function plantRuleOutsideTheApp(): Promise<void> {
       insert into public.recurring_rules
         (user_id, account_id, name, kind, amount_cents, cadence, anchor_date)
       values
-        (${USER_D.id}, ${account.id}, ${PLANTED_RULE_NAME}, 'bill', 5_000, 'monthly', '2026-08-20')
+        (${USER_D.id}, ${account.id}, ${PLANTED_RULE_NAME}, 'bill', 5_000, 'monthly', ${PLANTED_ANCHOR})
     `
   } finally {
     await sql.end()
@@ -93,6 +116,6 @@ test.describe('the horizon top-up', () => {
       )
       .toBeGreaterThan(0)
 
-    expect(dates).toContain('2026-08-20')
+    expect(dates).toContain(PLANTED_ANCHOR)
   })
 })
