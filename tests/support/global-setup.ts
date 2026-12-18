@@ -19,7 +19,12 @@
  * environment. See tests/support/stack.ts.
  */
 
-import { describeStackResolution, publishStackToEnvironment, resolveStack } from './stack'
+import {
+  describeStackResolution,
+  publishStackToEnvironment,
+  resolveStack,
+  stackResolutionFailure,
+} from './stack'
 
 const MISSING_STACK = [
   '',
@@ -76,6 +81,12 @@ export default function setup(): () => void {
       )
     }
     console.warn(MISSING_STACK)
+    // Issue #68: the skip names its cause too. "Not running" printed over a
+    // stack that is up — because the resolver, not the stack, failed — is how
+    // the guard came to look like a false alarm. This only makes the skip
+    // louder; it skips exactly as before.
+    const cause = stackResolutionFailure()
+    if (cause) console.warn(`  [integration] Cause: ${cause}.\n`)
     // Falls through to the same teardown. With everything skipped the suite
     // finishes in about a second and the budget is never near — but installing
     // it unconditionally means the mechanism is exercised on every run rather
