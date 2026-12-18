@@ -230,6 +230,9 @@ export const STATUS_TIMEOUT_MS = 20_000
  * that state and its siblings are waited out — see `TRANSIENT_STATES` — so a
  * stack that is genuinely down still fails on the first look, and someone
  * without Docker waits for nothing.
+ *
+ * The budget bounds when the last attempt may *start*. Each attempt is still
+ * bounded by `STATUS_TIMEOUT_MS`, so the worst case is the two added together.
  */
 export const NOT_READY_BUDGET_MS = 30_000
 export const NOT_READY_INTERVAL_MS = 1_000
@@ -470,10 +473,10 @@ export function resolveStackFromCli(deps: StatusCliDeps): CliResolution {
         deps.sleep(NOT_READY_INTERVAL_MS)
         continue
       }
+      // Worded so it stays true when the last attempt failed differently from
+      // the first — a database that was starting and then vanished, say.
       const waited =
-        attempts > 1
-          ? `, still so after ${attempts} attempts over ${Math.round(elapsed / 1000)}s`
-          : ''
+        attempts > 1 ? ` (after ${attempts} attempts over ${Math.round(elapsed / 1000)}s)` : ''
       return {
         stack: null,
         failure: { reason: failure.reason + waited, stackDown: failure.stackDown },

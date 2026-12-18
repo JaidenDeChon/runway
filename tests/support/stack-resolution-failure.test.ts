@@ -482,7 +482,7 @@ describe('resolveStackFromCli waits out a database that is still coming up', () 
     expect(deps.exec).toHaveBeenCalledTimes(attempts)
     expect(resolved.failure?.reason).toMatch(/not ready \(health: starting\)/)
     expect(resolved.failure?.reason).toMatch(
-      new RegExp(`after ${attempts} attempts over ${NOT_READY_BUDGET_MS / 1000}s`),
+      new RegExp(`\\(after ${attempts} attempts over ${NOT_READY_BUDGET_MS / 1000}s\\)`),
     )
     // Still unready is not "down": the stack may be up, and the guard says so.
     expect(resolved.failure?.stackDown).toBe(false)
