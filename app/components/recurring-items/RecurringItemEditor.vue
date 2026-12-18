@@ -14,6 +14,12 @@
  *   question 11: "Cadence has no end date, no skip, and no 'last
  *   occurrence'") but issue #8 requires as a first-class verb — ending a rule
  *   stops future occurrences without erasing past ones.
+ * - **Day pickers and a starts-on control** (issue #61), which the design also
+ *   never drew. The domain, `recurring_rules` and the cadence engine have
+ *   always supported `daysOfMonth`, `daysOfWeek` and `startsOn`; without
+ *   these controls a semi-monthly paycheck (the 1st and the 15th) could not
+ *   be built at all. They reuse the installed ToggleGroup, Checkbox and date
+ *   Input, and starts-on copies ends-on's checkbox-and-date idiom.
  *
  * Every write is async and can fail — a dropped connection, an expired
  * session — so `saving`/`deleting` disable the buttons and a failure renders
@@ -34,14 +40,25 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useRunwayData } from '@/composables/useRunwayData'
 import { useToday } from '@/composables/useToday'
 import { formatCadence } from '@/lib/format'
+import {
+  buildRecurringItemDraft,
+  DAY_OF_MONTH_OPTIONS,
+  dateProblem,
+  daySetHint,
+  daySetKind,
+  isRecurringItemFormValid,
+  type RecurringItemForm,
+  seedRecurringItemForm,
+  toDayNumbers,
+  WEEKDAY_OPTIONS,
+} from '@/lib/recurring-item-form'
 import { SEGMENTED_SEGMENT, SEGMENTED_TRACK } from '@/lib/segmented-control'
 import { cn } from '@/lib/utils'
-import { nextOccurrenceOnOrAfter } from '~~/domain/cadence'
 import type { IsoDate } from '~~/domain/dates'
-import type { MinorUnits } from '~~/domain/money'
 import type { Cadence, RecurringItem, RecurringKind } from '~~/domain/types'
 import { CADENCES } from '~~/domain/types'
 
@@ -57,35 +74,16 @@ const saving = ref(false)
 const deleting = ref(false)
 const errorMessage = ref<string | null>(null)
 
-const form = reactive({
-  type: 'bill' as RecurringKind,
-  name: '',
-  cadence: 'monthly' as Cadence,
-  accountId: '',
-  amount: 0 as MinorUnits,
-  nextOccurrence: today.value as IsoDate,
-  isVariable: false,
-  hasEndsOn: false,
-  // Always holds a real date, even unticked, so ticking the checkbox has a
-  // sane value to show immediately rather than an empty date input.
-  endsOn: today.value as IsoDate,
-  // No control on this screen writes these three — `daysOfMonth`/`daysOfWeek`
-  // arrive from a screen that doesn't exist yet, and `startsOn` is only ever
-  // set by the apply-to-future split described in `domain/types.ts`. They are
-  // carried here anyway, `undefined` unless an edited item already had one, so
-  // saving an *unrelated* field change round-trips them unchanged instead of
-  // nulling them — the same failure shape `endsOn`'s idiom already guards
-  // against, extended to fields the form cannot show or edit.
-  daysOfMonth: undefined as readonly number[] | undefined,
-  daysOfWeek: undefined as readonly number[] | undefined,
-  startsOn: undefined as IsoDate | undefined,
-})
+// Seeding, validation and the save payload all live in
+// `app/lib/recurring-item-form.ts`, where they are under unit test. In
+// particular `buildRecurringItemDraft` is what keeps an untouched save from
+// changing a stored day set, start date or anchor.
+const form = reactive<RecurringItemForm>(
+  seedRecurringItemForm(null, { today: today.value, firstAccountId: '' }).form,
+)
 
-// The date the field was seeded with, so `onSave` can tell "left untouched"
-// apart from "re-typed the same date" — an edit whose only change is
-// unrelated to the date must round-trip `item.nextOccurrence` unchanged
-// rather than walking a possibly-past anchor forward to today, which would
-// silently trim that rule's look-back on every unrelated save.
+// The date the field was seeded with, so the draft can tell "left untouched"
+// apart from "re-typed the same date". See `buildRecurringItemDraft`.
 const seededNextOccurrence = ref<IsoDate | null>(null)
 
 watch(
@@ -94,63 +92,39 @@ watch(
     if (!open) return
     confirmingDelete.value = false
     errorMessage.value = null
-    if (item) {
-      // The stored anchor may already be in the past (a bill from months ago
-      // whose cadence has simply been running since) — the field opens on the
-      // true next occurrence, not a stale anchor date.
-      const seeded = nextOccurrenceOnOrAfter(item, today.value) ?? item.nextOccurrence
-      seededNextOccurrence.value = seeded
-      Object.assign(form, {
-        type: item.kind,
-        name: item.name,
-        cadence: item.cadence,
-        accountId: item.accountId,
-        amount: item.amount,
-        nextOccurrence: seeded,
-        isVariable: item.isVariable,
-        hasEndsOn: item.endsOn !== undefined,
-        endsOn: item.endsOn ?? today.value,
-        daysOfMonth: item.daysOfMonth,
-        daysOfWeek: item.daysOfWeek,
-        startsOn: item.startsOn,
-      })
-      return
-    }
-    seededNextOccurrence.value = null
-    Object.assign(form, {
-      type: 'bill',
-      name: '',
-      cadence: 'monthly',
-      accountId: accounts.value[0]?.id ?? '',
-      amount: 0,
-      nextOccurrence: today.value,
-      isVariable: false,
-      hasEndsOn: false,
-      endsOn: today.value,
-      daysOfMonth: undefined,
-      daysOfWeek: undefined,
-      startsOn: undefined,
+    const seeded = seedRecurringItemForm(item, {
+      today: today.value,
+      firstAccountId: accounts.value[0]?.id ?? '',
     })
+    seededNextOccurrence.value = seeded.seededNextOccurrence
+    Object.assign(form, seeded.form)
   },
   { immediate: true },
 )
 
-// A blank name, a zero amount, or no account all fail to save:
-// recurring_rules has `amount_cents > 0` and `account_id not null`, so
-// either produces a database error, and Save being disabled until every
-// one is real is this app's existing answer to that (spec.md open
-// question 8) — the same stance the blank-name guard already took, now
-// extended to every field the database actually depends on. An empty
-// `accounts` list (the account step of onboarding was skipped, or every
-// account was deleted) leaves `form.accountId` `''`, which fails the same
-// way a blank name does rather than reaching the database as a malformed
-// uuid.
-const isValid = computed(
-  () => form.name.trim().length > 0 && form.amount > 0 && form.accountId.length > 0,
-)
+const isValid = computed(() => isRecurringItemFormValid(form))
+const formDateProblem = computed(() => dateProblem(form))
 const namePlaceholder = computed(() =>
   form.type === 'bill' ? 'e.g. Electric & water' : 'e.g. Paycheck',
 )
+// Which picker shows follows the cadence: day-of-month for monthly, weekdays
+// for weekly and biweekly, neither for annual. A hidden picker keeps its
+// selection while the editor is open, like the Bill/Income tabs keep typed
+// values, but only the visible one is ever saved.
+const dayPicker = computed(() => daySetKind(form.cadence))
+const dayHint = computed(() => daySetHint(form))
+
+// A picked day fills with `--primary`, so selection reads at a glance in both
+// themes rather than relying on the toggle's default `--muted` tint, which is
+// close to the unpicked outline. Both `aria-pressed:` and `data-[state=on]:`
+// are overridden because the shadcn toggle styles both, and tailwind-merge
+// only drops a class when the replacement carries the same variant.
+const DAY_TOGGLE = [
+  'h-9 min-w-0 rounded-md px-0',
+  'aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground',
+  'aria-pressed:hover:bg-primary/90 aria-pressed:hover:text-primary-foreground',
+  'data-[state=on]:bg-primary',
+].join(' ')
 
 async function onSave(): Promise<void> {
   if (!isValid.value) return
@@ -158,36 +132,7 @@ async function onSave(): Promise<void> {
   errorMessage.value = null
   try {
     await saveRecurringItem(
-      {
-        ...(props.item ? { id: props.item.id } : {}),
-        name: form.name.trim(),
-        kind: form.type,
-        amount: form.amount,
-        cadence: form.cadence,
-        accountId: form.accountId,
-        // An untouched field round-trips the stored anchor exactly, even when
-        // it is in the past — the field is seeded with the true next
-        // occurrence for display, but that is a projection, not an edit.
-        nextOccurrence:
-          props.item && form.nextOccurrence === seededNextOccurrence.value
-            ? props.item.nextOccurrence
-            : form.nextOccurrence,
-        // Income never carries the variable flag — the bill-only control is
-        // hidden, not cleared, when switching tabs, so the invariant is
-        // enforced here rather than trusting stale form state.
-        isVariable: form.type === 'bill' ? form.isVariable : false,
-        // Unticked -> absent, not `endsOn: undefined` — `exactOptionalPropertyTypes`
-        // distinguishes the two, and the DB enforces `ends_on >= starts_on`
-        // for whatever comes through here regardless.
-        ...(form.hasEndsOn ? { endsOn: form.endsOn } : {}),
-        // Round-tripped, not editable here — see the form field's own comment.
-        // Omitting these when the item never had one keeps a brand-new item's
-        // payload exactly as before; carrying them when it did is what stops an
-        // unrelated field edit from silently nulling them out.
-        ...(form.daysOfMonth ? { daysOfMonth: form.daysOfMonth } : {}),
-        ...(form.daysOfWeek ? { daysOfWeek: form.daysOfWeek } : {}),
-        ...(form.startsOn ? { startsOn: form.startsOn } : {}),
-      },
+      buildRecurringItemDraft(form, props.item, seededNextOccurrence.value),
       today.value,
     )
     emit('update:open', false)
@@ -311,6 +256,65 @@ async function onDelete(): Promise<void> {
         </div>
       </div>
 
+      <!-- One picker per cadence, never both: recurring_rules rejects
+           days_of_month on a non-monthly rule and days_of_week on a
+           non-weekly one. Toggle buttons rather than checkboxes because the
+           group is one tab stop with arrow keys inside it, which keeps 32
+           day buttons from becoming 32 tab stops. -->
+      <div v-if="dayPicker === 'month'" class="flex flex-col gap-2">
+        <span id="recurring-days-of-month-label" class="text-sm leading-none font-medium">
+          Days of the month
+        </span>
+        <ToggleGroup
+          type="multiple"
+          variant="outline"
+          :spacing="1"
+          class="grid w-full grid-cols-7"
+          :model-value="form.daysOfMonth"
+          aria-labelledby="recurring-days-of-month-label"
+          aria-describedby="recurring-days-help"
+          @update:model-value="(value) => (form.daysOfMonth = toDayNumbers(value))"
+        >
+          <ToggleGroupItem
+            v-for="option in DAY_OF_MONTH_OPTIONS"
+            :key="option.value"
+            :value="option.value"
+            :aria-label="option.name"
+            :class="cn(DAY_TOGGLE, option.value < 0 && 'col-span-4')"
+          >
+            {{ option.label }}
+          </ToggleGroupItem>
+        </ToggleGroup>
+        <p id="recurring-days-help" class="text-xs text-muted-foreground">{{ dayHint }}</p>
+      </div>
+
+      <div v-else-if="dayPicker === 'week'" class="flex flex-col gap-2">
+        <span id="recurring-days-of-week-label" class="text-sm leading-none font-medium">
+          Days of the week
+        </span>
+        <ToggleGroup
+          type="multiple"
+          variant="outline"
+          :spacing="1"
+          class="grid w-full grid-cols-7"
+          :model-value="form.daysOfWeek"
+          aria-labelledby="recurring-days-of-week-label"
+          aria-describedby="recurring-days-help"
+          @update:model-value="(value) => (form.daysOfWeek = toDayNumbers(value))"
+        >
+          <ToggleGroupItem
+            v-for="option in WEEKDAY_OPTIONS"
+            :key="option.value"
+            :value="option.value"
+            :aria-label="option.name"
+            :class="DAY_TOGGLE"
+          >
+            {{ option.label }}
+          </ToggleGroupItem>
+        </ToggleGroup>
+        <p id="recurring-days-help" class="text-xs text-muted-foreground">{{ dayHint }}</p>
+      </div>
+
       <div v-if="form.type === 'bill'" class="flex items-start gap-3">
         <Checkbox
           id="recurring-variable"
@@ -324,6 +328,25 @@ async function onDelete(): Promise<void> {
             Shows as an estimate, like a utility bill. Update it as real amounts come in.
           </p>
         </div>
+      </div>
+
+      <div class="flex flex-col gap-2">
+        <div class="flex items-start gap-3">
+          <Checkbox
+            id="recurring-has-start"
+            :model-value="form.hasStartsOn"
+            aria-describedby="recurring-has-start-help"
+            @update:model-value="(value) => (form.hasStartsOn = value === true)"
+          />
+          <Label for="recurring-has-start" class="leading-snug">This rule starts on a date</Label>
+        </div>
+        <div v-if="form.hasStartsOn" class="flex flex-col gap-2 pl-7">
+          <Label for="recurring-starts-on">Start date</Label>
+          <Input id="recurring-starts-on" v-model="form.startsOn" type="date" class="w-full font-mono" />
+        </div>
+        <p id="recurring-has-start-help" class="pl-7 text-xs text-muted-foreground">
+          Nothing is projected before this date.
+        </p>
       </div>
 
       <div class="flex flex-col gap-2">
@@ -357,6 +380,14 @@ async function onDelete(): Promise<void> {
           </Button>
         </div>
       </div>
+
+      <!-- Why Save is disabled, when the reason is a date. A blank name or
+           amount stays silent, as before; a date clash can sit below the
+           fold, so it is named. Polite rather than an alert: it updates on
+           every keystroke in a date field. -->
+      <p v-if="formDateProblem" aria-live="polite" class="text-sm text-destructive">
+        {{ formDateProblem }}
+      </p>
 
       <p v-if="errorMessage" role="alert" class="text-sm text-destructive">{{ errorMessage }}</p>
 
