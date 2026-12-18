@@ -46,7 +46,9 @@ function throughTheDatabase(item: RecurringItem): RecurringItem {
     today: TODAY,
     firstAccountId: 'acct-1',
   })
-  const columns = toRecurringRuleColumns(buildRecurringItemDraft(form, item, seededNextOccurrence))
+  const columns = toRecurringRuleColumns(
+    buildRecurringItemDraft(form, item, seededNextOccurrence, TODAY),
+  )
   const row: SelectedRecurringRuleRow = { id: item.id, ...columns }
   return toRecurringItem(row)
 }
@@ -166,6 +168,7 @@ describe('buildRecurringItemDraft', () => {
       blankForm({ type: 'income', name: ' Paycheck ', amount: 210_000, daysOfMonth: [15, 1] }),
       null,
       null,
+      TODAY,
     )
     expect(draft).toEqual({
       name: 'Paycheck',
@@ -180,7 +183,12 @@ describe('buildRecurringItemDraft', () => {
   })
 
   it('leaves every optional field absent for a plain item, exactly as before day sets existed', () => {
-    const draft = buildRecurringItemDraft(blankForm({ name: 'Rent', amount: 100 }), null, null)
+    const draft = buildRecurringItemDraft(
+      blankForm({ name: 'Rent', amount: 100 }),
+      null,
+      null,
+      TODAY,
+    )
     expect(Object.keys(draft)).not.toContain('daysOfMonth')
     expect(Object.keys(draft)).not.toContain('daysOfWeek')
     expect(Object.keys(draft)).not.toContain('startsOn')
@@ -199,6 +207,7 @@ describe('buildRecurringItemDraft', () => {
         blankForm({ name: 'Groceries', amount: 100, cadence, daysOfWeek: [4, 1] }),
         null,
         null,
+        TODAY,
       )
       expect(draft.daysOfWeek).toEqual([1, 4])
       expect(draft).not.toHaveProperty('daysOfMonth')
@@ -213,6 +222,7 @@ describe('buildRecurringItemDraft', () => {
       blankForm({ name: 'Paycheck', amount: 100, cadence: 'weekly', daysOfMonth: [1, 15] }),
       null,
       null,
+      TODAY,
     )
     expect(toWeekly).not.toHaveProperty('daysOfMonth')
     expect(toWeekly).not.toHaveProperty('daysOfWeek')
@@ -227,6 +237,7 @@ describe('buildRecurringItemDraft', () => {
       }),
       null,
       null,
+      TODAY,
     )
     expect(toAnnual).not.toHaveProperty('daysOfMonth')
     expect(toAnnual).not.toHaveProperty('daysOfWeek')
@@ -239,7 +250,7 @@ describe('buildRecurringItemDraft', () => {
     })
     form.cadence = 'weekly'
     const columns = toRecurringRuleColumns(
-      buildRecurringItemDraft(form, semiMonthly, seededNextOccurrence),
+      buildRecurringItemDraft(form, semiMonthly, seededNextOccurrence, TODAY),
     )
     expect(columns.days_of_month).toBeNull()
     expect(columns.days_of_week).toBeNull()
@@ -251,7 +262,7 @@ describe('buildRecurringItemDraft', () => {
       firstAccountId: 'acct-1',
     })
     form.daysOfMonth = []
-    const draft = buildRecurringItemDraft(form, semiMonthly, seededNextOccurrence)
+    const draft = buildRecurringItemDraft(form, semiMonthly, seededNextOccurrence, TODAY)
     expect(draft).not.toHaveProperty('daysOfMonth')
   })
 
@@ -260,6 +271,7 @@ describe('buildRecurringItemDraft', () => {
       blankForm({ name: 'Rent', amount: 100, hasStartsOn: true, startsOn: '2027-02-01' }),
       null,
       null,
+      TODAY,
     )
     expect(ticked.startsOn).toBe('2027-02-01')
 
@@ -267,6 +279,7 @@ describe('buildRecurringItemDraft', () => {
       blankForm({ name: 'Rent', amount: 100, hasStartsOn: false, startsOn: '2027-02-01' }),
       null,
       null,
+      TODAY,
     )
     expect(unticked).not.toHaveProperty('startsOn')
   })
@@ -322,6 +335,7 @@ describe('round trip (issue #61)', () => {
       blankForm({ type: 'income', name: 'Paycheck', amount: 210_000, daysOfMonth: [1, 15] }),
       null,
       null,
+      TODAY,
     )
     const item: RecurringItem = { id: 'new', ...draft }
     expect(occurrenceDates(item, '2026-12-18', '2027-02-28')).toEqual([
@@ -330,6 +344,101 @@ describe('round trip (issue #61)', () => {
       '2027-02-01',
       '2027-02-15',
     ])
+  })
+})
+
+describe('the saved rule matches the date the editor shows', () => {
+  // TODAY is Friday 2026-12-18. Each case changes the rule without touching
+  // the date field, then checks the saved rule against what the field and
+  // the hint under the picker told the user.
+
+  /** The 1st and the 15th, first set up on the 18th of a month. */
+  const anchoredOnThe18th: RecurringItem = {
+    ...semiMonthly,
+    id: 'rule-anchored-18th',
+    nextOccurrence: '2026-10-18',
+    startsOn: '2026-10-18',
+  }
+
+  function editUntouched(item: RecurringItem, change: (form: RecurringItemForm) => void) {
+    const { form, seededNextOccurrence } = seedRecurringItemForm(item, {
+      today: TODAY,
+      firstAccountId: 'acct-1',
+    })
+    change(form)
+    const draft = buildRecurringItemDraft(form, item, seededNextOccurrence, TODAY)
+    return { form, saved: { ...draft, id: item.id } as RecurringItem }
+  }
+
+  it("unpicking every day repeats on the day shown, not the stored anchor's day", () => {
+    const { form, saved } = editUntouched(anchoredOnThe18th, (f) => {
+      f.daysOfMonth = []
+    })
+    expect(form.nextOccurrence).toBe('2027-01-01')
+    expect(daySetHint(form)).toContain('the 1st')
+    expect(occurrenceDates(saved, TODAY, '2027-03-31')).toEqual([
+      '2027-01-01',
+      '2027-02-01',
+      '2027-03-01',
+    ])
+  })
+
+  it('moving a monthly rule to weekly repeats on the weekday shown', () => {
+    // The stored anchor, 2026-11-01, is a Sunday. The field shows a Friday.
+    const { form, saved } = editUntouched(semiMonthly, (f) => {
+      f.cadence = 'weekly'
+    })
+    expect(daySetHint(form)).toContain('every Friday')
+    expect(occurrenceDates(saved, TODAY, '2027-01-22')).toEqual([
+      '2027-01-01',
+      '2027-01-08',
+      '2027-01-15',
+      '2027-01-22',
+    ])
+  })
+
+  it('moving a monthly rule to biweekly counts the fortnight from the week shown', () => {
+    // Counted from the stored anchor's week, the Mondays would be Dec 21,
+    // Jan 4 and Jan 18: the opposite fortnight to the one the hint promises.
+    const { form, saved } = editUntouched(semiMonthly, (f) => {
+      f.cadence = 'biweekly'
+      f.daysOfWeek = [1]
+    })
+    expect(daySetHint(form)).toContain('counted from the week of the next occurrence')
+    expect(occurrenceDates(saved, TODAY, '2027-02-08')).toEqual([
+      '2027-01-11',
+      '2027-01-25',
+      '2027-02-08',
+    ])
+  })
+
+  it('keeps the stored anchor, and the history before it, when the rule still lands on the date shown', () => {
+    // Dropping the 15th still leaves Jan 1 as the next occurrence, so nothing
+    // the user saw is contradicted by keeping November's anchor.
+    const { saved } = editUntouched(semiMonthly, (f) => {
+      f.daysOfMonth = [1]
+    })
+    expect(saved.nextOccurrence).toBe(semiMonthly.nextOccurrence)
+    expect(occurrenceDates(saved, '2026-11-01', '2027-01-01')).toEqual([
+      '2026-11-01',
+      '2026-12-01',
+      '2027-01-01',
+    ])
+  })
+
+  it('keeps the stored anchor of a rule that has ended', () => {
+    const ended: RecurringItem = { ...semiMonthly, id: 'rule-ended', endsOn: '2026-11-30' }
+    const { saved } = editUntouched(ended, (f) => {
+      f.cadence = 'weekly'
+    })
+    expect(saved.nextOccurrence).toBe(ended.nextOccurrence)
+  })
+
+  it('still sends a typed date as typed', () => {
+    const { saved } = editUntouched(semiMonthly, (f) => {
+      f.nextOccurrence = '2027-03-01'
+    })
+    expect(saved.nextOccurrence).toBe('2027-03-01')
   })
 })
 

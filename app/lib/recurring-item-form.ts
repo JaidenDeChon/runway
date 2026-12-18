@@ -242,10 +242,17 @@ export function daySetHint(form: RecurringItemForm): string | null {
  *   `days_of_month` on anything but a monthly rule, and `days_of_week` on
  *   anything but weekly or biweekly. A picker hidden by a cadence change is
  *   dropped here rather than trusted.
- * - **An untouched date round-trips the stored anchor exactly**, even when it
- *   is in the past. The field shows the true next occurrence, but that is a
- *   projection, not an edit, and writing it back would trim the rule's
- *   look-back on every unrelated save.
+ * - **An untouched date keeps the stored anchor while the rule still agrees
+ *   with the screen.** The field shows the true next occurrence, but that is
+ *   a projection, not an edit, and writing it back would trim the rule's
+ *   look-back on every unrelated save. So the stored anchor, even one in the
+ *   past, is sent whenever the rule as it will be saved still lands next on
+ *   the date shown.
+ * - **Otherwise the date shown is the anchor.** Changing the cadence or the
+ *   days can move where the stored anchor leads: unpick both days of a rule
+ *   anchored on the 18th and it would repeat on the 18th, while the field
+ *   and `daySetHint` both describe the date shown. Sending that date makes
+ *   the saved rule do what the editor said it would.
  * - **Optional fields are absent, never `undefined`.** `exactOptionalPropertyTypes`
  *   tells the two apart, and `toRecurringRuleColumns` turns absent into `null`.
  */
@@ -253,22 +260,20 @@ export function buildRecurringItemDraft(
   form: RecurringItemForm,
   original: RecurringItem | null,
   seededNextOccurrence: IsoDate | null,
+  today: IsoDate,
 ): RecurringItemDraft {
   const kind = daySetKind(form.cadence)
   const daysOfMonth = kind === 'month' ? normalizeDaySet(form.daysOfMonth) : undefined
   const daysOfWeek = kind === 'week' ? normalizeDaySet(form.daysOfWeek) : undefined
 
-  return {
+  const draft: RecurringItemDraft = {
     ...(original ? { id: original.id } : {}),
     name: form.name.trim(),
     kind: form.type,
     amount: form.amount,
     cadence: form.cadence,
     accountId: form.accountId,
-    nextOccurrence:
-      original && form.nextOccurrence === seededNextOccurrence
-        ? original.nextOccurrence
-        : form.nextOccurrence,
+    nextOccurrence: form.nextOccurrence,
     // Income never carries the variable flag. The bill-only checkbox is
     // hidden, not cleared, on the Income tab, so the rule is enforced here.
     isVariable: form.type === 'bill' ? form.isVariable : false,
@@ -277,4 +282,13 @@ export function buildRecurringItemDraft(
     ...(form.hasStartsOn ? { startsOn: form.startsOn } : {}),
     ...(form.hasEndsOn ? { endsOn: form.endsOn } : {}),
   }
+
+  // A typed date, and every new item, is sent as it stands.
+  if (!original || form.nextOccurrence !== seededNextOccurrence) return draft
+
+  const keepingAnchor = { ...draft, id: original.id, nextOccurrence: original.nextOccurrence }
+  const next = nextOccurrenceOnOrAfter(keepingAnchor, today)
+  // `null` is a rule with nothing left to land on, an ended one: the field
+  // has no future date to honour, so the stored anchor and its history stay.
+  return next === null || next === form.nextOccurrence ? keepingAnchor : draft
 }

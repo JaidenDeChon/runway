@@ -132,7 +132,7 @@ async function onSave(): Promise<void> {
   errorMessage.value = null
   try {
     await saveRecurringItem(
-      buildRecurringItemDraft(form, props.item, seededNextOccurrence.value),
+      buildRecurringItemDraft(form, props.item, seededNextOccurrence.value, today.value),
       today.value,
     )
     emit('update:open', false)
