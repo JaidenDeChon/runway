@@ -26,6 +26,7 @@
 
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
 export interface LocalStack {
   readonly apiUrl: string
@@ -153,9 +154,22 @@ let cached: LocalStack | null | undefined
  * service-role key, the JWT secret and a connection string, and a failed
  * `execFileSync` carries that output on the thrown error. So this records the
  * *kind* of failure and the safe particulars only — an errno, an exit code, the
- * names of the keys that were missing — per CLAUDE.md on what may reach a log.
+ * names of the keys that were missing, one word from a fixed list of container
+ * states — per CLAUDE.md on what may reach a log.
  */
-let lastFailure: string | null = null
+interface ResolutionFailure {
+  /** One clause, safe to print. */
+  readonly reason: string
+  /**
+   * True only when the CLI positively reported that there is no stack to
+   * reach: no containers, a stopped database, or no Docker. Those are what "not
+   * reachable" already means. Every other failure is the *resolver* failing,
+   * which can happen with the stack up — and the guards say so differently.
+   */
+  readonly stackDown: boolean
+}
+
+let lastFailure: ResolutionFailure | null = null
 
 /**
  * The reason the last resolution failed, or `null` if it succeeded or has not
@@ -163,23 +177,27 @@ let lastFailure: string | null = null
  * the cause rather than only the symptom.
  */
 export function stackResolutionFailure(): string | null {
-  return lastFailure
+  return lastFailure?.reason ?? null
 }
 
 /**
- * The sentence the `RUNWAY_RLS_REQUIRE_STACK=1` guards append to "not
- * reachable", or an empty string when the resolver has nothing to add.
+ * The sentence the guards append to "not reachable", or an empty string when
+ * the resolver has nothing to add.
  *
- * Shared so both guards — `tests/support/global-setup.ts` for the integration
- * project and `requireStackOrSkip` for E2E — say the same thing. Neither guard
+ * Shared so every guard — `tests/support/global-setup.ts` for the integration
+ * project and `requireStackOrSkip` for E2E — says the same thing. Neither guard
  * is softened by this: the throw is unconditional exactly as before, and this
  * only tells the reader where to look.
+ *
+ * Two shapes, because they send the reader to different places. A stack the
+ * CLI reported as down gets its cause and nothing else: Docker *is* where to
+ * look. Anything else gets the workaround too, because the stack may well be up.
  */
 export function describeStackResolution(): string {
-  const reason = stackResolutionFailure()
-  if (!reason) return ''
+  if (!lastFailure) return ''
+  if (lastFailure.stackDown) return ` Cause: ${lastFailure.reason}.`
   return (
-    ` The resolver did not simply find an absent stack — it failed: ${reason}. ` +
+    ` The resolver did not simply find an absent stack — it failed: ${lastFailure.reason}. ` +
     'If the stack is in fact up (`curl http://127.0.0.1:54321/rest/v1/`), export the ' +
     'RUNWAY_RLS_* variables instead, which skip the subprocess and are still loopback-checked.'
   )
@@ -192,22 +210,354 @@ export function resetStackCache(): void {
 }
 
 /**
- * Turns whatever `execFileSync` threw into one safe sentence.
+ * How long one `supabase status` may take before it is stopped.
  *
- * Node puts an errno on a spawn failure (`ENOENT` when the CLI is not on PATH)
- * and a `status` on a non-zero exit. Both are printable. `stdout`/`stderr` on
- * the error are not, and are never read here.
+ * It normally answers in well under a second. Without a bound, a wedged Docker
+ * daemon hangs the global setup — and with it the whole run — with no output
+ * at all, which is the least diagnosable failure there is.
  */
-function describeSpawnFailure(err: unknown): string {
-  const code = (err as { code?: unknown }).code
-  const status = (err as { status?: unknown }).status
-  if (code === 'ENOENT') {
-    return '`supabase` could not be spawned (ENOENT) — the CLI is not on PATH for this process'
+export const STATUS_TIMEOUT_MS = 20_000
+
+/**
+ * How long to keep asking while the CLI reports the database container as
+ * *transiently* unready, and how far apart to ask.
+ *
+ * `supabase status` refuses to print anything until the database container's
+ * healthcheck passes: during the seconds after a container (re)start it exits
+ * 1 with "container is not ready: starting", while the API in front of it may
+ * already answer `curl`. That is a stack that is up by any reasonable reading,
+ * and returning `null` on the first look turned it into "not reachable". Only
+ * that state and its siblings are waited out — see `TRANSIENT_STATES` — so a
+ * stack that is genuinely down still fails on the first look, and someone
+ * without Docker waits for nothing.
+ *
+ * The budget bounds when the last attempt may *start*. Each attempt is still
+ * bounded by `STATUS_TIMEOUT_MS`, so the worst case is the two added together.
+ */
+export const NOT_READY_BUDGET_MS = 30_000
+export const NOT_READY_INTERVAL_MS = 1_000
+
+/**
+ * Every health and container state the Docker API can report. A state is the
+ * one word of CLI output a reason may carry, and only if it is on this list:
+ * anything else is reported as `unknown`, so no other text from stderr can
+ * reach a message by way of an unexpected format.
+ */
+const CONTAINER_STATES = new Set([
+  'starting',
+  'healthy',
+  'unhealthy',
+  'none',
+  'created',
+  'running',
+  'paused',
+  'restarting',
+  'removing',
+  'exited',
+  'dead',
+])
+
+/**
+ * States that resolve on their own, in seconds. `starting` is a healthcheck
+ * that has not passed *yet*; `created` and `restarting` are a container part
+ * way through coming up. `unhealthy` is deliberately absent: it is the verdict
+ * after the healthcheck's retries ran out, and waiting on it only delays the
+ * failure.
+ */
+const TRANSIENT_STATES = new Set(['starting', 'created', 'restarting'])
+
+/** What a non-zero `supabase status` exit said, as a kind. Never its text. */
+export type StatusExitCause =
+  | {
+      readonly kind: 'database-not-ready' | 'database-not-running'
+      readonly state: string
+      readonly transient: boolean
+    }
+  | { readonly kind: 'containers-absent' }
+  | { readonly kind: 'docker-unreachable' }
+  | { readonly kind: 'unrecognised'; readonly stderrLength: number }
+
+/**
+ * Classifies the stderr of a failed `supabase status`.
+ *
+ * Pure, and matched against the CLI's own wording (v2.122.0, the version CI
+ * pins: `internal/status/status.go`'s `assertContainerHealthy`, which is the
+ * check `status` makes before printing anything). A future CLI that rewords
+ * these falls through to `unrecognised`, which is still reported — with a
+ * length, never the text — rather than mistaken for something milder.
+ *
+ * The stderr of `status` is not where the CLI prints keys, but it is still
+ * treated as unprintable: the reason is built from the kind and an
+ * allow-listed state word, never from a slice of the input.
+ */
+export function classifyStatusStderr(stderr: string): StatusExitCause {
+  const health = /container is not (ready|running): ([a-z]+)/.exec(stderr)
+  if (health) {
+    const word = health[2] ?? ''
+    const state = CONTAINER_STATES.has(word) ? word : 'unknown'
+    return {
+      kind: health[1] === 'ready' ? 'database-not-ready' : 'database-not-running',
+      state,
+      transient: TRANSIENT_STATES.has(state),
+    }
   }
-  if (typeof code === 'string') return `\`supabase status\` could not be spawned (${code})`
-  if (typeof status === 'number') return `\`supabase status\` exited with code ${status}`
+  if (
+    /cannot connect to the docker daemon|is the docker daemon running|error during connect/i.test(
+      stderr,
+    )
+  ) {
+    return { kind: 'docker-unreachable' }
+  }
+  if (/no such container/i.test(stderr)) return { kind: 'containers-absent' }
+  return { kind: 'unrecognised', stderrLength: stderr.length }
+}
+
+/** A failed attempt, described, plus whether it is worth another look. */
+interface AttemptFailure extends ResolutionFailure {
+  readonly transient: boolean
+}
+
+function describeExitCause(status: number, cause: StatusExitCause): AttemptFailure {
+  const exited = `\`supabase status\` exited with code ${status}`
+  switch (cause.kind) {
+    case 'database-not-ready':
+      return {
+        reason: `${exited}: the database container is not ready (health: ${cause.state})`,
+        stackDown: false,
+        transient: cause.transient,
+      }
+    case 'database-not-running':
+      return {
+        reason: `${exited}: the database container is not running (state: ${cause.state})`,
+        // A container on its way up is not a stopped stack.
+        stackDown: !cause.transient,
+        transient: cause.transient,
+      }
+    case 'containers-absent':
+      return {
+        reason: `${exited}: the stack's containers do not exist — it is not started (\`bun run db:start\`)`,
+        stackDown: true,
+        transient: false,
+      }
+    case 'docker-unreachable':
+      return {
+        reason: `${exited}: Docker could not be reached — is it running?`,
+        stackDown: true,
+        transient: false,
+      }
+    case 'unrecognised':
+      return {
+        reason:
+          `${exited} with an error this resolver does not recognise ` +
+          `(${cause.stderrLength} character(s) on stderr; ` +
+          '`supabase status -o json > /dev/null` shows the error without the keys)',
+        stackDown: false,
+        transient: false,
+      }
+  }
+}
+
+/**
+ * Turns whatever `execFileSync` threw into one safe clause.
+ *
+ * Node puts an errno on a spawn failure (`ENOENT` when the CLI is not on PATH,
+ * `ETIMEDOUT` when `timeout` stopped it), a `status` on a non-zero exit and a
+ * `signal` on a kill. All of those are printable. `stdout` on the error is not,
+ * and is never read; `stderr` is read only by `classifyStatusStderr`.
+ */
+function describeStatusError(err: unknown): AttemptFailure {
+  const { code, status, signal, stderr } = err as {
+    code?: unknown
+    status?: unknown
+    signal?: unknown
+    stderr?: unknown
+  }
+  const failed = (reason: string): AttemptFailure => ({
+    reason,
+    stackDown: false,
+    transient: false,
+  })
+  if (code === 'ENOENT') {
+    return failed(
+      '`supabase` could not be spawned (ENOENT) — the CLI is not on PATH for this process',
+    )
+  }
+  if (code === 'ETIMEDOUT') {
+    return failed(
+      `\`supabase status\` did not finish within ${STATUS_TIMEOUT_MS / 1000}s and was stopped`,
+    )
+  }
+  if (typeof code === 'string') return failed(`\`supabase status\` could not be spawned (${code})`)
+  if (typeof status === 'number') {
+    return describeExitCause(status, classifyStatusStderr(typeof stderr === 'string' ? stderr : ''))
+  }
+  if (typeof signal === 'string') return failed(`\`supabase status\` was killed by ${signal}`)
   const name = err instanceof Error ? err.name : typeof err
-  return `\`supabase status\` failed to run (${name})`
+  return failed(`\`supabase status\` failed to run (${name})`)
+}
+
+/** The process-level dependencies of resolving through the CLI, so tests can stand them in. */
+export interface StatusCliDeps {
+  /** Runs `supabase status -o json`: returns stdout, or throws as `execFileSync` does. */
+  readonly exec: () => string
+  /** Milliseconds, from any fixed origin. */
+  readonly now: () => number
+  /** Blocks for `ms`. Synchronous, because `resolveStack` is. */
+  readonly sleep: (ms: number) => void
+}
+
+export type CliResolution =
+  | { readonly stack: LocalStack; readonly failure: null }
+  | { readonly stack: null; readonly failure: ResolutionFailure }
+
+/** The repository root, where `supabase/config.toml` lives. */
+const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url))
+
+/**
+ * The real `supabase status`, pinned so it behaves the same from any caller.
+ *
+ * - `cwd` is the repository root. The CLI finds its project by walking up from
+ *   its working directory, and the project's id names the containers it
+ *   inspects — so a runner or editor that starts the test process elsewhere
+ *   would otherwise ask about a project that does not exist.
+ * - `timeout`, so a wedged Docker daemon fails the resolution instead of
+ *   hanging the run. See `STATUS_TIMEOUT_MS`.
+ * - stderr is captured, not discarded, so a failure can be *classified*. It is
+ *   never printed. stdout and stderr stay separate streams, so the CLI's
+ *   "Stopped services" line and upgrade notice still cannot reach the JSON.
+ * - `SUPABASE_NO_UPDATE_NOTIFIER=1`, in the child's environment only. After
+ *   every command the CLI otherwise may call out to GitHub for its upgrade
+ *   notice: a network round trip, on the path that decides whether a suite
+ *   runs, for a line nobody here reads. This configures the CLI's chatter, not
+ *   where anything connects.
+ */
+function execSupabaseStatus(): string {
+  return execFileSync('supabase', ['status', '-o', 'json'], {
+    cwd: REPO_ROOT,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: STATUS_TIMEOUT_MS,
+    env: { ...process.env, SUPABASE_NO_UPDATE_NOTIFIER: '1' },
+  })
+}
+
+/** Sleeps without an event loop. `resolveStack` is synchronous and runs at module load. */
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+}
+
+const REAL_CLI: StatusCliDeps = { exec: execSupabaseStatus, now: Date.now, sleep: sleepSync }
+
+/**
+ * Resolves the stack through `supabase status`, waiting out a transiently
+ * unready database within `NOT_READY_BUDGET_MS`.
+ *
+ * Exported with its process dependencies as a parameter so the waiting can be
+ * tested with a fake clock; `resolveStack` is the only production caller.
+ * Throws `NonLocalStackError` for a non-loopback stack, exactly as
+ * `resolveStack` does.
+ */
+export function resolveStackFromCli(deps: StatusCliDeps): CliResolution {
+  const startedAt = deps.now()
+  let attempts = 0
+  let raw: string
+  for (;;) {
+    attempts += 1
+    try {
+      raw = deps.exec()
+      break
+    } catch (err) {
+      const failure = describeStatusError(err)
+      const elapsed = deps.now() - startedAt
+      if (failure.transient && elapsed + NOT_READY_INTERVAL_MS <= NOT_READY_BUDGET_MS) {
+        deps.sleep(NOT_READY_INTERVAL_MS)
+        continue
+      }
+      // Worded so it stays true when the last attempt failed differently from
+      // the first — a database that was starting and then vanished, say.
+      const waited =
+        attempts > 1 ? ` (after ${attempts} attempts over ${Math.round(elapsed / 1000)}s)` : ''
+      return {
+        stack: null,
+        failure: { reason: failure.reason + waited, stackDown: failure.stackDown },
+      }
+    }
+  }
+  return parseStatusOutput(raw)
+}
+
+/**
+ * Turns `supabase status -o json` stdout into a stack, or a reason it could not.
+ *
+ * Throws `NonLocalStackError` — a refusal, not a resolution failure — when the
+ * stack it describes is not on this machine.
+ */
+function parseStatusOutput(raw: string): CliResolution {
+  const unresolved = (reason: string): CliResolution => ({
+    stack: null,
+    failure: { reason, stackDown: false },
+  })
+  let status: Record<string, string>
+  try {
+    // `supabase status` also writes a "Stopped services" line and an upgrade
+    // notice, but to stderr — a separate stream — so output that is not JSON
+    // here means something else, and saying so is the point.
+    status = JSON.parse(raw) as Record<string, string>
+  } catch (err) {
+    // Deliberately not `err.message`. V8 quotes the offending input back in a
+    // `JSON.parse` SyntaxError ("Unexpected token 'S', \"…\" is not valid
+    // JSON"), and the input here is the banner carrying the anon key, the
+    // service-role key and the JWT secret. A length and an offset are counts
+    // and are safe; the text is not. The offset tells "something was printed
+    // in front of the JSON" apart from "there is no JSON".
+    if (!(err instanceof SyntaxError)) {
+      return unresolved(
+        `\`supabase status\` output could not be read (${err instanceof Error ? err.name : typeof err})`,
+      )
+    }
+    const brace = raw.indexOf('{')
+    const where = brace === -1 ? 'no `{` anywhere in it' : `the first \`{\` at offset ${brace}`
+    return unresolved(
+      `\`supabase status\` returned ${raw.length} character(s) that are not JSON (${where})`,
+    )
+  }
+  if (typeof status !== 'object' || status === null) {
+    return unresolved('`supabase status` returned JSON that is not an object')
+  }
+  // ANON_KEY is the legacy JWT; PUBLISHABLE_KEY is its replacement. Newer CLI
+  // versions may stop emitting the former, so accept either.
+  const anonKey = status.ANON_KEY || status.PUBLISHABLE_KEY
+  const serviceRoleKey = status.SERVICE_ROLE_KEY || status.SECRET_KEY
+  const apiUrl = status.API_URL
+  const dbUrl = status.DB_URL
+  if (!apiUrl || !dbUrl || !anonKey || !serviceRoleKey) {
+    // Collected rather than short-circuited so one run names every missing
+    // field, not just the first — the reader is usually looking at a CLI whose
+    // output shape changed, and one name at a time is three runs. Names only:
+    // the values are exactly the secrets that must not be logged.
+    const missing = [
+      apiUrl ? null : 'API_URL',
+      dbUrl ? null : 'DB_URL',
+      anonKey ? null : 'ANON_KEY/PUBLISHABLE_KEY',
+      serviceRoleKey ? null : 'SERVICE_ROLE_KEY/SECRET_KEY',
+    ].filter((name): name is string => name !== null)
+    return unresolved(
+      `\`supabase status\` returned JSON without ${missing.join(', ')} ` +
+        `(${Object.keys(status).length} field(s) present)`,
+    )
+  }
+  const candidate: LocalStack = {
+    apiUrl,
+    dbUrl,
+    anonKey,
+    serviceRoleKey,
+    jwtSecret: status.JWT_SECRET || null,
+  }
+  // `supabase status` describes a local stack by construction, so this should
+  // never fire. It is checked anyway: the value of a guard is that it holds
+  // for the case nobody predicted.
+  assertLocalOnly(candidate, '`supabase status`')
+  return { stack: candidate, failure: null }
 }
 
 /**
@@ -216,7 +566,7 @@ function describeSpawnFailure(err: unknown): string {
  * Two sources, one guard. The `RUNWAY_RLS_*` variables are the fast path —
  * `tests/support/global-setup.ts` fills them once per run so each worker skips
  * its own `supabase status` subprocess. The subprocess is the fallback, for a
- * single file run straight from an editor.
+ * single file run straight from an editor, and for the global setup itself.
  *
  * A stack that resolves but is not local throws rather than returning `null`:
  * "not running" is a condition tests may skip on, and "pointed somewhere it
@@ -239,75 +589,12 @@ export function resolveStack(): LocalStack | null {
     return cached
   }
 
-  let raw: string
-  try {
-    raw = execFileSync('supabase', ['status', '-o', 'json'], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    })
-  } catch (err) {
-    lastFailure = describeSpawnFailure(err)
-    cached = null
-    return cached
-  }
-
-  try {
-    // Parsed in its own try so a `JSON.parse` throw is not reported as a spawn
-    // failure. `supabase status` also writes a "Stopped services" line and an
-    // upgrade notice, but to stderr — discarded above — so output that is not
-    // JSON here means something else, and saying so is the point.
-    const status = JSON.parse(raw) as Record<string, string>
-    // ANON_KEY is the legacy JWT; PUBLISHABLE_KEY is its replacement. Newer CLI
-    // versions may stop emitting the former, so accept either.
-    const anonKey = status.ANON_KEY || status.PUBLISHABLE_KEY
-    const serviceRoleKey = status.SERVICE_ROLE_KEY || status.SECRET_KEY
-    const apiUrl = status.API_URL
-    const dbUrl = status.DB_URL
-    // Collected rather than short-circuited so one run names every missing
-    // field, not just the first — the reader is usually looking at a CLI whose
-    // output shape changed, and one name at a time is three runs.
-    const missing = [
-      apiUrl ? null : 'API_URL',
-      dbUrl ? null : 'DB_URL',
-      anonKey ? null : 'ANON_KEY/PUBLISHABLE_KEY',
-      serviceRoleKey ? null : 'SERVICE_ROLE_KEY/SECRET_KEY',
-    ].filter((name): name is string => name !== null)
-    if (!apiUrl || !dbUrl || !anonKey || !serviceRoleKey) {
-      // Names only. The values are exactly the secrets that must not be logged.
-      lastFailure =
-        `\`supabase status\` returned JSON without ${missing.join(', ')} ` +
-        `(${Object.keys(status).length} field(s) present)`
-      cached = null
-      return cached
-    }
-    const candidate: LocalStack = {
-      apiUrl,
-      dbUrl,
-      anonKey,
-      serviceRoleKey,
-      jwtSecret: status.JWT_SECRET || null,
-    }
-    // `supabase status` describes a local stack by construction, so this should
-    // never fire. It is checked anyway: the value of a guard is that it holds
-    // for the case nobody predicted.
-    assertLocalOnly(candidate, '`supabase status`')
-    lastFailure = null
-    cached = candidate
-  } catch (err) {
-    // A stack pointed somewhere it must never be pointed is not a resolution
-    // failure to describe — it is a refusal, and it keeps propagating.
-    if (err instanceof NonLocalStackError) throw err
-    // Deliberately not `err.message`. V8 quotes the offending input back in a
-    // `JSON.parse` SyntaxError ("Unexpected token 'S', \"…\" is not valid
-    // JSON"), and the input here is the banner carrying the anon key, the
-    // service-role key and the JWT secret. A length is a count and is safe;
-    // the text is not.
-    lastFailure =
-      err instanceof SyntaxError
-        ? `\`supabase status\` returned ${raw.length} character(s) that are not JSON`
-        : `\`supabase status\` output could not be read (${err instanceof Error ? err.name : typeof err})`
-    cached = null
-  }
+  // A `NonLocalStackError` from here propagates: it is a refusal, not a
+  // resolution failure to describe, and it leaves no reason behind.
+  lastFailure = null
+  const resolved = resolveStackFromCli(REAL_CLI)
+  lastFailure = resolved.failure
+  cached = resolved.stack
   return cached
 }
 

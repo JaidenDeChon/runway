@@ -73,6 +73,45 @@ is a connection string with a password in it. Failures name the *host*. CI's
 failure diagnostics run `docker ps`, deliberately not `supabase status`, which
 prints the stack's keys.
 
+### How the stack is found, and what it says when it cannot be
+
+`resolveStack()` in `tests/support/stack.ts` has two sources and no third:
+
+1. **The `RUNWAY_RLS_*` variables**, when `RUNWAY_RLS_API_URL` is set. The
+   global setup publishes them so workers skip the subprocess, and you can
+   export them yourself. They are loopback-checked exactly like the CLI's
+   values, so this is a supported path, not a way around the guard.
+2. **`supabase status -o json`**, otherwise. It always runs the same way
+   wherever it is called from: in the repository root (the CLI finds the project,
+   and so the container names, from its working directory), stopped after 20s,
+   with the CLI's upgrade check switched off for that one child process, and
+   with stdout and stderr captured separately.
+
+The CLI will not print anything until the database container's healthcheck
+passes. For a few seconds after a container (re)starts it exits 1 saying the
+container is "not ready: starting", even though `curl` against the API may
+already get a 200. The resolver keeps trying through that state (and through
+`created` and `restarting`) for up to 30s. Any other failure returns at once,
+so a machine with no Docker waits for nothing.
+
+When resolution fails, both the skip warning and the `RUNWAY_RLS_REQUIRE_STACK=1`
+error name the cause by *kind*: the CLI not on PATH, a timeout, the database
+container's health or state, containers that do not exist, Docker unreachable,
+output that is not JSON (with its length and where its first `{` is), or JSON
+missing named fields. Text from the CLI's output is never quoted. The only word
+taken from it is a container state, and only from Docker's fixed list. If the
+cause is "an error this resolver does not recognise", read it without printing
+the keys:
+
+```sh
+supabase status -o json > /dev/null   # stderr only; the keys go to /dev/null
+```
+
+When the cause says the stack is down, start it. Otherwise the stack may well be
+up; export the `RUNWAY_RLS_*` variables while you look into it. Never unset
+`RUNWAY_RLS_REQUIRE_STACK` to make the message go away. Issue #68 has the
+history.
+
 ### Auth contexts
 
 `tests/support/auth.ts` provides the four callers, each answering the same
