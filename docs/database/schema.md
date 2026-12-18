@@ -174,6 +174,47 @@ new reading's backward walk silently reshaped every day already shown,
 whenever the correction did not match what the recurring items alone would
 have predicted.
 
+### Plaid tables (issue #105)
+
+Phase 1 of [ADR 0004](../decisions/0004-plaid.md), in
+`supabase/migrations/20261218050000_plaid_phase_1.sql`. Every Plaid write goes
+through `server/lib/plaid/repository.ts`, which filters by an explicit user id;
+the browser never writes these tables.
+
+**`plaid_items`**: one row per Item, which is one login at one bank.
+`plaid_item_id` is Plaid's id and globally unique. `status` is `active`,
+`needs_reconnect` (with `error_code`, and only then) or `removed`. A partial
+unique index allows one live Item per `(user_id, institution_id)`, so the same
+bank cannot be linked twice and use a second of the Trial plan's slots.
+`last_synced_at` is the last successful balance read. Canonical RLS.
+
+**`plaid_item_secrets`**: the encrypted access token for one Item
+(AES-256-GCM, `server/lib/plaid/token-crypto.ts`). Composite FK to
+`plaid_items (user_id, id)`, cascade delete. RLS on, **no policy and no grant
+to `anon` or `authenticated`**: only `service_role` reaches it. This is the one
+deliberate exception to the [RLS checklist](./rls.md#the-checklist).
+
+**`plaid_accounts`**: one row per account Plaid reports under an Item, with a
+`state`: `unmapped` (not decided yet), `linked` (feeds `account_id`),
+`skipped` (the person chose not to track it) or `stopped` (stopped syncing;
+the Runway account stays, now manual). `linked` and `stopped` require
+`account_id`. Composite FKs to the Item and to `accounts`. A partial unique
+index allows one `linked` row per Runway account. Canonical RLS.
+
+**`account_events`**: an append-only line on an account's history, `linked`
+or `unlinked`, with the institution's name and mask at the time, so the
+history still reads correctly after the link is gone. Composite FK to
+`accounts`. Canonical RLS.
+
+**`accounts.balance_source`** and **`balance_readings.source`** (`manual` or
+`plaid`) say where a reading came from. `save_account_balances` takes
+`p_source` and `p_user_id`: a signed-in session records `manual` readings for
+itself only; `service_role` must name the user and records `plaid` readings
+only, only on linked accounts, never on a date before the current reading and
+never over a manual reading of the same day. The outgoing reading keeps its
+own source when it is preserved. `tests/rls/plaid-tables.test.ts` proves each
+rule.
+
 ## Design decisions
 
 ### Cross-user integrity: composite foreign keys

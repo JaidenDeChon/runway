@@ -155,8 +155,15 @@ For every new table:
 
 - It is server-only: `NUXT_SUPABASE_SERVICE_ROLE_KEY`, never `NUXT_PUBLIC_*`,
   never in `runtimeConfig.public`, never imported into anything under `app/`.
-- No application code reads it yet. It is declared in `.env.example` so the
-  boundary exists before something needs it.
+- It has exactly one reader, `server/lib/supabase-admin.ts`, imported only by
+  `server/lib/plaid/repository.ts` ([ADR 0004](../decisions/0004-plaid.md)).
+  Plaid's webhook and daily job run with nobody signed in, so they cannot use
+  a session. Every query there filters by an explicit user id.
+  `tests/guards/service-role-reader.test.ts` fails if a second reader appears.
+- `plaid_item_secrets` is the one deliberate exception to the checklist above:
+  RLS on, no policy, no grant to `anon` or `authenticated`. It holds encrypted
+  access tokens, which no session should ever reach, not even the owner's.
+  `tests/rls/plaid-tables.test.ts` proves it.
 - If you find yourself reaching for it to make a query work, the policy is
   wrong. Fix the policy.
 
@@ -172,6 +179,7 @@ For every new table:
 | `cross-user-isolation.test.ts` | User A cannot read, update, delete, or plant rows belonging to user B. |
 | `deny-by-default.test.ts` | Every table in `public` has RLS on; a brand-new table with no policy and no grant is unreachable; `private` is closed to API roles. |
 | `negative-control.test.ts` | **The suite fails when a policy is loosened.** |
+| `plaid-tables.test.ts` | The Plaid tables are isolated per user, `plaid_item_secrets` is unreachable from any session, and `save_account_balances` keeps manual and Plaid readings apart. |
 
 That last file is the one that makes the other three worth anything. It adds a
 `using (true)` policy, asserts the isolation check now fails, and restores the

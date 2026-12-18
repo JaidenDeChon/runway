@@ -68,10 +68,14 @@ function migrationsOnDisk(): { readonly versions: string[]; readonly files: stri
  * ledger below would still line up and only this would notice.
  */
 const EXPECTED_TABLES = [
+  'account_events',
   'accounts',
   'balance_readings',
   'dashboard_hidden_accounts',
   'occurrences',
+  'plaid_accounts',
+  'plaid_item_secrets',
+  'plaid_items',
   'recurring_rules',
   'rls_fixture_items',
   'transfers',

@@ -20,8 +20,8 @@
  *    session, so `user_settings_select_own` is evaluated against their
  *    `auth.uid()`. Delete the filter and the answer would be the same. That
  *    redundancy is the design — see `docs/database/rls.md`.
- * 3. **No service-role key.** It has no reader in this codebase and must not
- *    acquire one here: it holds `BYPASSRLS`, and property 2 evaporates with it.
+ * 3. **No service-role key.** Its one reader is `server/lib/supabase-admin.ts`,
+ *    for the Plaid jobs only, and it must not acquire one here: it holds `BYPASSRLS`, and property 2 evaporates with it.
  *
  * The columns are named rather than `select('*')` so a column added later is a
  * deliberate addition to this response, not an automatic one.
