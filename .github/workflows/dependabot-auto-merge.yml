@@ -1,0 +1,51 @@
+name: Dependabot auto-merge
+
+# Turns on GitHub's native auto-merge for Dependabot's PRs (GitHub Actions
+# bumps here; npm goes through Renovate, see .github/dependabot.yml). GitHub
+# then merges the PR by itself once every REQUIRED status check on main has
+# passed. With no required checks, native auto-merge merges straight away, so
+# this only waits for CI once the checks are marked required on main's
+# ruleset. The PR that added this file lists which ones.
+#
+# This workflow never checks out or runs the PR's code. It only reads the PR's
+# metadata and asks GitHub to merge it later.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependabot-auto-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  auto-merge:
+    name: Enable auto-merge
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'JaidenDeChon/runway'
+    permissions:
+      contents: write # auto-merge merges into main
+      pull-requests: write # turn on auto-merge for the PR
+    env:
+      # Set to 'true' to let major-version bumps merge themselves too.
+      AUTOMERGE_MAJOR: 'false'
+    steps:
+      - name: Read Dependabot metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+
+      - name: Enable auto-merge (merge commit)
+        if: steps.metadata.outputs.update-type != 'version-update:semver-major' || env.AUTOMERGE_MAJOR == 'true'
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          # A merge made with GITHUB_TOKEN does not start `push` workflows, so
+          # CI's `push: main` run is skipped for these merges. Add a Dependabot
+          # secret named DEPENDABOT_AUTOMERGE_TOKEN (fine-grained token, this
+          # repo only, Contents + Pull requests read/write) and it is used
+          # instead, so CI runs on main after each merge.
+          GH_TOKEN: ${{ secrets.DEPENDABOT_AUTOMERGE_TOKEN || secrets.GITHUB_TOKEN }}
+        run: gh pr merge --auto --merge "$PR_URL"
