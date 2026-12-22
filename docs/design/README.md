@@ -18,6 +18,10 @@ docs/design/
     reference.html             ← standalone export, for lookup only
 ```
 
+`_briefs/` holds the prompts that go **into** Claude Design for screens and states that have not
+been designed yet. A brief is not a design: build nothing from it. See
+[`_briefs/README.md`](./_briefs/README.md).
+
 One directory per screen. Slugs match the ones in the issue tracker.
 
 ---
@@ -63,6 +67,11 @@ If a design artifact appears to use a value that doesn't exist in the token set,
 | Recurring items | `recurring-items` | Recurring items, Income prediction (dropped, [ADR 0003](../decisions/0003-drop-income-prediction.md)) | ☑ |
 | First run | `first-run` | First-run experience | ☑ |
 | Sign in / sign up / password reset | `auth` | Authentication | ☐ |
+| Transactions | `transactions` | Bank connections ([ADR 0004](../decisions/0004-plaid.md)) | ☐ |
+
+The `transactions` row is unticked because its design has not been made yet. The brief for it, and
+for the bank-connection states on Accounts, First run, Home and Recurring items, is in
+[`_briefs/`](./_briefs/README.md). None of that UI is built until the exports land.
 
 The `occurrence-editor` row is unticked because that screen does not exist in the Claude Design
 project — there is no export to import. Issue #15 shipped it anyway: `DayDetailEditor.vue`

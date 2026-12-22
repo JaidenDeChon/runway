@@ -138,7 +138,10 @@ NUXT_PUBLIC_SUPABASE_ANON_KEY
 The anon/publishable key reaches the browser by design. It identifies the
 project, not a person; RLS is what protects the data. The **service-role** key
 is a different thing entirely — `BYPASSRLS`, server-only, and still with no
-reader in this codebase.
+reader in this codebase. [ADR 0004](./decisions/0004-plaid.md) gives it
+exactly one when phase 1 of the Plaid work lands: Plaid's webhook and the
+daily sync job run with nobody signed in. Read that ADR's "Sync and custody"
+section before adding the reader, and update this paragraph when you do.
 
 Missing configuration fails at boot with an error naming both variables, rather
 than rendering a sign-in form that can never work.

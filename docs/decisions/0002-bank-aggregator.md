@@ -1,6 +1,11 @@
 # 0002 — Bank aggregator for automatic balances and transactions
 
-**Status:** **decided — no aggregator adopted.** Settled by the owner on
+**Status:** **superseded for Plaid by [ADR 0004](./0004-plaid.md)**
+(2026-12-17), which adopts Plaid on its free Trial plan. Plaid was never part
+of this evaluation, and its Trial plan costs $0, inside this document's own
+threshold. Everything below still stands for the paid options it compared.
+
+**Original status:** decided — no aggregator adopted. Settled by the owner on
 2026-09-17, superseding this document's earlier "adopt SimpleFIN, gated"
 outcome. The evidence behind it is
 `docs/spikes/bank-aggregator-evaluation.md`, retained as history.

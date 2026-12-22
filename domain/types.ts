@@ -80,9 +80,9 @@ export type Cadence = 'weekly' | 'biweekly' | 'monthly' | 'annual'
  * explicitly, so this is the issue overriding the design artifact rather than
  * a schema consequence — the schema and `occurrenceDates` have supported
  * `annual` since #4 (see `domain/cadence.ts`); the picker simply didn't offer
- * it until now. The same is true of `daysOfMonth` / `daysOfWeek` below: an
- * item can be semi-monthly in the database and in the engine, but no screen
- * offers a way to say so until the recurring-items work lands.
+ * it until now. `daysOfMonth` / `daysOfWeek` below followed the same path:
+ * supported by the database and the engine from the start, and given editor
+ * controls by issue #61.
  */
 export const CADENCES: readonly Cadence[] = ['weekly', 'biweekly', 'monthly', 'annual'] as const
 
