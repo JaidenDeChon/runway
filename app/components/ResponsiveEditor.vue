@@ -41,7 +41,11 @@ function setOpen(value: boolean): void {
 
 <template>
   <Dialog v-if="isDesktop" :open="props.open" @update:open="setOpen">
-    <DialogContent class="sm:max-w-[440px]">
+    <!-- 88vh with internal scrolling, as the Sheet below and the
+         recurring-items spec both say: a form with a day picker open is
+         taller than a short laptop screen, and a centered dialog that
+         overflows the viewport hides its own Save button. -->
+    <DialogContent class="max-h-[88vh] overflow-y-auto sm:max-w-[440px]">
       <DialogHeader>
         <DialogTitle>{{ props.title }}</DialogTitle>
         <DialogDescription v-if="props.description">{{ props.description }}</DialogDescription>

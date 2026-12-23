@@ -292,3 +292,144 @@ test.describe("editing a rule's date", () => {
     await expect(row.getByText(`next ${shortDate(movedDate)}`, { exact: false })).toBeVisible()
   })
 })
+
+/**
+ * The first date on or after `iso` that falls on the 1st or the 15th — where a
+ * `daysOfMonth: [1, 15]` rule anchored on `iso` first lands. Same whole-day UTC
+ * arithmetic as `isoDaysFromToday`, for the same reason.
+ */
+function nextFirstOrFifteenth(iso: string): string {
+  const MS_PER_DAY = 86_400_000
+  const start = Date.parse(`${iso}T00:00:00Z`)
+  for (let days = 0; days < 32; days++) {
+    const candidate = new Date(start + days * MS_PER_DAY).toISOString().slice(0, 10)
+    const day = Number(candidate.slice(8, 10))
+    if (day === 1 || day === 15) return candidate
+  }
+  throw new Error('no 1st or 15th within 32 days')
+}
+
+/** Opens the cadence Select and picks `label`. */
+async function pickCadence(
+  dialog: import('@playwright/test').Locator,
+  page: import('@playwright/test').Page,
+  label: string,
+): Promise<void> {
+  const option = page.getByRole('option', { name: label, exact: true })
+  await clickUntil(dialog.locator('#recurring-cadence'), option)
+  await option.click()
+  await expect(dialog.locator('#recurring-cadence')).toContainText(label)
+}
+
+test.describe('day sets and a start date (issue #61)', () => {
+  test('a semi-monthly paycheck keeps its days and start date through a reload and an untouched save', async ({
+    emptyHouseholdPage: page,
+  }) => {
+    await createAccount(page, 'E2E Semi Checking', '1000')
+
+    const anchor = safeBaseDate()
+    await gotoHydrated(page, '/recurring-items')
+    const dialog = page.getByRole('dialog')
+    await clickUntil(page.getByRole('button', { name: 'Add recurring item' }), dialog)
+    await dialog.getByRole('tab', { name: 'Income' }).click()
+    await page.locator('#recurring-name').fill('E2E Semi Pay')
+    await page.locator('#recurring-amount').fill('100')
+    await page.locator('#recurring-next-occurrence').fill(anchor)
+    // Monthly is the default cadence, so the day-of-month picker is already up.
+    await dialog.getByRole('button', { name: '1st', exact: true }).click()
+    await dialog.getByRole('button', { name: '15th', exact: true }).click()
+    await dialog.getByRole('checkbox', { name: 'This rule starts on a date' }).click()
+    await dialog.locator('#recurring-starts-on').fill(anchor)
+
+    const row = page.getByRole('button', { name: 'Edit E2E Semi Pay' })
+    await clickUntil(dialog.getByRole('button', { name: 'Add recurring item' }), row)
+
+    // The engine read the day set: the row's next date is the first 1st or
+    // 15th on or after the anchor, not the anchor's own day. Text locator
+    // only, never the whole row, which also renders the amount.
+    const expectedNext = `next ${shortDate(nextFirstOrFifteenth(anchor))}`
+    await expect(row.getByText(expectedNext, { exact: false })).toBeVisible()
+
+    /** Reloads, reopens the row and checks every field issue #61 added. */
+    async function expectStoredShape(): Promise<void> {
+      await gotoHydrated(page, '/recurring-items')
+      await expect(row.getByText(expectedNext, { exact: false })).toBeVisible()
+      await clickUntil(row, dialog)
+      await expect(dialog.getByRole('button', { name: '1st', exact: true })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      )
+      await expect(dialog.getByRole('button', { name: '15th', exact: true })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      )
+      await expect(dialog.getByRole('button', { name: '2nd', exact: true })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      )
+      await expect(
+        dialog.getByRole('checkbox', { name: 'This rule starts on a date' }),
+      ).toBeChecked()
+      await expect(dialog.locator('#recurring-starts-on')).toHaveValue(anchor)
+    }
+
+    // A full reload refetches from the database: this is the round trip.
+    await expectStoredShape()
+
+    // Saved again with nothing touched — the e5767a6 failure shape, where an
+    // unrelated save nulled these fields.
+    await dialog.getByRole('button', { name: 'Save changes' }).click()
+    await expect(dialog).toHaveCount(0)
+    await expectStoredShape()
+  })
+
+  test('weekdays round-trip, and changing cadence drops the day set instead of failing the save', async ({
+    emptyHouseholdPage: page,
+  }) => {
+    await createAccount(page, 'E2E Weekly Checking', '1000')
+
+    await gotoHydrated(page, '/recurring-items')
+    const dialog = page.getByRole('dialog')
+    await clickUntil(page.getByRole('button', { name: 'Add recurring item' }), dialog)
+    await page.locator('#recurring-name').fill('E2E Twice Weekly')
+    await page.locator('#recurring-amount').fill('20')
+    await pickCadence(dialog, page, 'Weekly')
+    await dialog.getByRole('button', { name: 'Monday', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Thursday', exact: true }).click()
+
+    const row = page.getByRole('button', { name: 'Edit E2E Twice Weekly' })
+    await clickUntil(dialog.getByRole('button', { name: 'Add recurring item' }), row)
+
+    await gotoHydrated(page, '/recurring-items')
+    await clickUntil(row, dialog)
+    for (const [weekday, pressed] of [
+      ['Monday', 'true'],
+      ['Tuesday', 'false'],
+      ['Thursday', 'true'],
+    ] as const) {
+      await expect(dialog.getByRole('button', { name: weekday, exact: true })).toHaveAttribute(
+        'aria-pressed',
+        pressed,
+      )
+    }
+
+    // `days_of_week` on a monthly rule is a check violation. Before issue #61
+    // the editor carried a stored day set through a cadence change, so this
+    // save failed with a connection error; now only the visible picker's
+    // selection is sent.
+    await pickCadence(dialog, page, 'Monthly')
+    await expect(dialog.getByRole('button', { name: 'Monday', exact: true })).toHaveCount(0)
+    await dialog.getByRole('button', { name: 'Save changes' }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(row.getByText('Monthly', { exact: false })).toBeVisible()
+
+    // And the weekday set really is gone, not merely hidden.
+    await gotoHydrated(page, '/recurring-items')
+    await clickUntil(row, dialog)
+    await pickCadence(dialog, page, 'Weekly')
+    await expect(dialog.getByRole('button', { name: 'Monday', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
+  })
+})
