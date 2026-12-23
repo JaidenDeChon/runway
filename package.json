@@ -9,6 +9,7 @@
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "nuxt": "4.7.1",
+    "plaid": "52.2.0",
     "reka-ui": "2.10.3",
     "svgo": "^4.1.0",
     "tailwind-merge": "3.6.0",

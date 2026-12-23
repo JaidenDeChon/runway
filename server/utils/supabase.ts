@@ -20,8 +20,8 @@
  * The client uses the anon key. It is subject to RLS exactly as the browser is,
  * which is the point: a server handler that forgets to filter by user still
  * cannot read another user's rows, because the policy is evaluated against the
- * session's `auth.uid()`. The service-role key has no reader in this codebase
- * and must not acquire one here.
+ * session's `auth.uid()`. The service-role key must never be read here: its
+ * one reader is `server/lib/supabase-admin.ts`, for the Plaid jobs only.
  */
 
 import { createServerClient } from '@supabase/ssr'

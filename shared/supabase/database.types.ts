@@ -5,30 +5,50 @@ export type Database = {
   
   "public": {
           Tables: {
-            "accounts": {
+            "account_events": {
                   Row: {
-                    "archived_on": string | null,"balance_as_of": string,"balance_cents": number,"color": string,"created_at": string,"id": string,"name": string,"updated_at": string,"user_id": string
+                    "account_id": string,"created_at": string,"id": string,"institution_name": string | null,"kind": string,"mask": string | null,"occurred_on": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "archived_on"?: string | null,"balance_as_of": string,"balance_cents": number,"color": string,"created_at"?: string,"id"?: string,"name": string,"updated_at"?: string,"user_id": string
+                    "account_id": string,"created_at"?: string,"id"?: string,"institution_name"?: string | null,"kind": string,"mask"?: string | null,"occurred_on": string,"user_id": string
                   }
                   Update: {
-                    "archived_on"?: string | null,"balance_as_of"?: string,"balance_cents"?: number,"color"?: string,"created_at"?: string,"id"?: string,"name"?: string,"updated_at"?: string,"user_id"?: string
+                    "account_id"?: string,"created_at"?: string,"id"?: string,"institution_name"?: string | null,"kind"?: string,"mask"?: string | null,"occurred_on"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "account_events_account_fk"
+      columns: ["user_id","account_id"]
+isOneToOne: false
+      referencedRelation: "accounts"
+      referencedColumns: ["user_id","id"]
+    }
+                  ]
+                },"accounts": {
+                  Row: {
+                    "archived_on": string | null,"balance_as_of": string,"balance_cents": number,"balance_source": string,"color": string,"created_at": string,"id": string,"name": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "archived_on"?: string | null,"balance_as_of": string,"balance_cents": number,"balance_source"?: string,"color": string,"created_at"?: string,"id"?: string,"name": string,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "archived_on"?: string | null,"balance_as_of"?: string,"balance_cents"?: number,"balance_source"?: string,"color"?: string,"created_at"?: string,"id"?: string,"name"?: string,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     
                   ]
                 },"balance_readings": {
                   Row: {
-                    "account_id": string,"as_of": string,"balance_cents": number,"created_at": string,"id": string,"user_id": string
+                    "account_id": string,"as_of": string,"balance_cents": number,"created_at": string,"id": string,"source": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "account_id": string,"as_of": string,"balance_cents": number,"created_at"?: string,"id"?: string,"user_id": string
+                    "account_id": string,"as_of": string,"balance_cents": number,"created_at"?: string,"id"?: string,"source"?: string,"user_id": string
                   }
                   Update: {
-                    "account_id"?: string,"as_of"?: string,"balance_cents"?: number,"created_at"?: string,"id"?: string,"user_id"?: string
+                    "account_id"?: string,"as_of"?: string,"balance_cents"?: number,"created_at"?: string,"id"?: string,"source"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -84,6 +104,66 @@ isOneToOne: false
       referencedRelation: "recurring_rules"
       referencedColumns: ["user_id","id","account_id"]
     }
+                  ]
+                },"plaid_accounts": {
+                  Row: {
+                    "account_id": string | null,"created_at": string,"id": string,"iso_currency_code": string | null,"item_id": string,"mask": string | null,"name": string,"plaid_account_id": string,"state": string,"subtype": string | null,"type": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "account_id"?: string | null,"created_at"?: string,"id"?: string,"iso_currency_code"?: string | null,"item_id": string,"mask"?: string | null,"name": string,"plaid_account_id": string,"state"?: string,"subtype"?: string | null,"type": string,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "account_id"?: string | null,"created_at"?: string,"id"?: string,"iso_currency_code"?: string | null,"item_id"?: string,"mask"?: string | null,"name"?: string,"plaid_account_id"?: string,"state"?: string,"subtype"?: string | null,"type"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "plaid_accounts_account_fk"
+      columns: ["user_id","account_id"]
+isOneToOne: false
+      referencedRelation: "accounts"
+      referencedColumns: ["user_id","id"]
+    },{
+      foreignKeyName: "plaid_accounts_item_fk"
+      columns: ["user_id","item_id"]
+isOneToOne: false
+      referencedRelation: "plaid_items"
+      referencedColumns: ["user_id","id"]
+    }
+                  ]
+                },"plaid_item_secrets": {
+                  Row: {
+                    "access_token_ciphertext": string,"created_at": string,"item_id": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "access_token_ciphertext": string,"created_at"?: string,"item_id": string,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "access_token_ciphertext"?: string,"created_at"?: string,"item_id"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "plaid_item_secrets_item_fk"
+      columns: ["user_id","item_id"]
+isOneToOne: false
+      referencedRelation: "plaid_items"
+      referencedColumns: ["user_id","id"]
+    }
+                  ]
+                },"plaid_items": {
+                  Row: {
+                    "created_at": string,"error_code": string | null,"id": string,"institution_id": string,"institution_name": string,"last_synced_at": string | null,"plaid_item_id": string,"status": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"error_code"?: string | null,"id"?: string,"institution_id": string,"institution_name": string,"last_synced_at"?: string | null,"plaid_item_id": string,"status"?: string,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"error_code"?: string | null,"id"?: string,"institution_id"?: string,"institution_name"?: string,"last_synced_at"?: string | null,"plaid_item_id"?: string,"status"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
                   ]
                 },"recurring_rules": {
                   Row: {
@@ -223,6 +303,7 @@ isOneToOne: false
               "archived_on": string | null,
 "balance_as_of": string,
 "balance_cents": number,
+"balance_source": string,
 "color": string,
 "created_at": string,
 "id": string,
@@ -237,10 +318,11 @@ isOneToOne: false
         isSetofReturn: false
       } },
 "save_account_balances":
-{ Args: { "p_account_ids": (string)[],"p_as_of": string,"p_balance_cents": (number)[] }; Returns: {
+{ Args: { "p_account_ids": (string)[],"p_as_of": string,"p_balance_cents": (number)[],"p_source"?: string,"p_user_id"?: string }; Returns: {
               "archived_on": string | null,
 "balance_as_of": string,
 "balance_cents": number,
+"balance_source": string,
 "color": string,
 "created_at": string,
 "id": string,

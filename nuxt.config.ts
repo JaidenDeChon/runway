@@ -87,6 +87,21 @@ export default defineNuxtConfig({
     supabase: {
       serviceRoleKey: '',
     },
+    // Plaid (ADR 0004). Server-only, every one: NUXT_PLAID_CLIENT_ID ->
+    // plaid.clientId and so on. `server/lib/plaid/config.ts` checks them once
+    // and names what is missing; with any of the first four empty, bank
+    // linking is off and the app still runs on manual balances.
+    plaid: {
+      clientId: '',
+      secret: '',
+      env: '',
+      tokenKey: '',
+      webhookUrl: '',
+      allowedUserIds: '',
+      // Production only: the shared secret the Netlify scheduled function
+      // sends to /api/plaid/daily. Empty means the route answers 404.
+      cronSecret: '',
+    },
     public: {
       supabase: {
         url: '',
