@@ -33,7 +33,7 @@
       "full_page": false,
       "actions": [
         {
-          "click": "button:has-text('View as table'), [data-slot=card-title]:has-text('Balance forecast')"
+          "click": "button:has-text('View as table'), h2:has-text('Balance forecast')"
         }
       ]
     },
