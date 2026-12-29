@@ -38,12 +38,7 @@ export interface AuthErrorLike {
 
 /** The operation being attempted, which decides how much may safely be said. */
 export type AuthOperation =
-  | 'sign-in'
-  | 'sign-up'
-  | 'magic-link'
-  | 'password-reset-request'
-  | 'password-update'
-  | 'sign-out'
+  'sign-in' | 'sign-up' | 'magic-link' | 'password-reset-request' | 'password-update' | 'sign-out'
 
 /**
  * Neutral acknowledgements for the operations that must not confirm or deny
