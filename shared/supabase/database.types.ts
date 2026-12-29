@@ -171,7 +171,12 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "override_occurrence":
+            "move_recurring_rule":
+{ Args: { "p_account_id": string,"p_effective_from": string,"p_rule_id": string }; Returns: {
+              "closed_rule_id": string,"successor_rule_id": string
+            }[]
+                           },
+"override_occurrence":
 { Args: { "p_actual_amount_cents": number,"p_actual_date": string,"p_projected_amount_cents": number,"p_projected_date": string,"p_rule_id": string }; Returns: {
               "account_id": string,
 "actual_amount_cents": number | null,

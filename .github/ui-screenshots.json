@@ -48,6 +48,17 @@
         { "click": "button[aria-label='Edit Paycheck']" },
         { "wait_for": "[role=dialog]" }
       ]
+    },
+    {
+      "name": "Move recurring item",
+      "path": "/recurring-items",
+      "auth": true,
+      "full_page": false,
+      "actions": [
+        { "click": "button[aria-label='Edit Paycheck']" },
+        { "wait_for": "[role=dialog]" },
+        { "click": "#recurring-move, #recurring-has-end-help" }
+      ]
     }
   ]
 }

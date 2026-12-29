@@ -54,13 +54,15 @@
  * around it to talk to Supabase directly, and RLS — not this file — is what
  * actually stops a cross-user read or write; see `docs/auth.md` and
  * `docs/database/rls.md`. `regenerateOccurrences`, `overrideOccurrence`,
- * `revertOccurrence` and `splitRecurringItem` must stay the only things in
- * `app/` that write `public.occurrences` (directly or through a rule split),
- * and this file's own overlay read must stay the only read —
- * `tests/guards/occurrence-write-sites.test.ts` enforces both structurally.
+ * `revertOccurrence`, `splitRecurringItem` and `moveRecurringItem` must stay
+ * the only things in `app/` that write `public.occurrences` (directly or
+ * through a rule split), and this file's own overlay read must stay the only
+ * read — `tests/guards/occurrence-write-sites.test.ts` enforces both
+ * structurally.
  */
 
 import { useAuthUser, useSupabaseClient } from '@/composables/useAuth'
+import { moveSplitDate } from '@/lib/recurring-item-move'
 import type { HouseholdSettings } from '@/lib/supabase/accounts'
 import {
   ACCOUNT_COLUMNS,
@@ -76,6 +78,7 @@ import {
 } from '@/lib/supabase/accounts'
 import {
   OVERRIDE_COLUMNS,
+  toMoveArgs,
   toOccurrenceOverride,
   toOverrideArgs,
   toRegenerationArgs,
@@ -680,22 +683,57 @@ export function useRunwayData() {
     const { data, error: splitError } = await client.rpc('split_recurring_rule', toSplitArgs(args))
     if (splitError) throwForRpcError(splitError.code)
 
+    await regenerateSplit(data?.[0], args.today)
+  }
+
+  /**
+   * Reloads the rules and regenerates both halves of a split, in one call —
+   * see `splitRecurringItem` for why the order and the single call matter.
+   */
+  async function regenerateSplit(
+    row: { readonly closed_rule_id: string; readonly successor_rule_id: string } | undefined,
+    today: IsoDate,
+  ): Promise<void> {
     await refresh()
 
-    const row = data?.[0]
-    // `closed_rule_id` is `null::uuid` at runtime for the in-place branch
-    // (splitting on the rule's own first occurrence creates no successor),
-    // even though the generated Args type has no way to see that branch and
-    // marks it non-null — the same gap `saveAccount`'s `p_id` cast documents.
-    // A `typeof` filter, rather than a cast, is what actually drops it here.
+    // `closed_rule_id` is `null::uuid` at runtime when nothing preceded the
+    // split date and so no closed rule was kept, even though the generated
+    // type marks it non-null — the same gap `saveAccount`'s `p_id` cast
+    // documents. A `typeof` filter, rather than a cast, is what drops it here.
     const ruleIds = [row?.closed_rule_id, row?.successor_rule_id].filter(
       (id): id is string => typeof id === 'string',
     )
     try {
-      await regenerateOccurrences(args.today, ruleIds)
+      await regenerateOccurrences(today, ruleIds)
     } catch {
       // Already logged inside regenerateOccurrences, with a code and nothing else.
     }
+  }
+
+  /**
+   * Moves `item` to another account from `from` on, through
+   * `move_recurring_rule` — a rule split like `splitRecurringItem`, with the
+   * schedule and amount unchanged and any hand-edited future occurrence
+   * carried across (docs/database/schema.md § "Moving a rule between accounts").
+   */
+  async function moveRecurringItem(args: {
+    readonly item: RecurringItem
+    readonly toAccountId: string
+    readonly from: IsoDate
+    readonly today: IsoDate
+  }): Promise<void> {
+    requireUserId()
+    const { data, error: moveError } = await client.rpc(
+      'move_recurring_rule',
+      toMoveArgs({
+        itemId: args.item.id,
+        toAccountId: args.toAccountId,
+        effectiveFrom: moveSplitDate(args.item, args.from),
+      }),
+    )
+    if (moveError) throwForRpcError(moveError.code)
+
+    await regenerateSplit(data?.[0], args.today)
   }
 
   /**
@@ -1006,6 +1044,7 @@ export function useRunwayData() {
     overrideOccurrence,
     revertOccurrence,
     splitRecurringItem,
+    moveRecurringItem,
     addTransfer,
     setSafetyCushion,
     setTimeZoneOverride,

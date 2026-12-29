@@ -208,17 +208,15 @@ leave every existing occurrence pointing at the old account with no error, and
 the projection would bill the wrong account while the rule read correctly. With
 it, that reassignment is rejected while occurrences exist. Moving a rule between
 accounts is a rule split, the same shape as apply-to-future: close the old rule,
-open a new one on the new account.
+open a new one on the new account. See
+[Moving a rule between accounts](#moving-a-rule-between-accounts).
 
-Issue #9's regeneration makes this reachable on the very first save of any
-rule — before it, no app-created rule ever had an occurrence, so the
-rejection was theoretical. `RecurringItemEditor.vue` now disables the Account
-control while editing an existing rule rather than offering an action the
-data model has always forbidden; `useRunwayData.ts`'s `saveRecurringItem`
-still distinguishes the `23503` (`foreign_key_violation`) error as defence in
-depth, for anything that reaches the write some other way. Moving an item
-between accounts is unimplemented — it would be this same rule-split shape —
-and belongs to its own issue, not this one.
+Regeneration gives every rule occurrences from its first save, so the rejection
+is reachable at once. `RecurringItemEditor.vue` keeps the Account control
+read-only on an existing rule and offers the move as its own step.
+`useRunwayData.ts`'s `saveRecurringItem` still tells a `23503`
+(`foreign_key_violation`) apart from a connection failure, for anything that
+reaches the write some other way.
 
 This is the schema's general stance — an invariant a reader has to remember is
 not an invariant. Everything else here is structural, and the one denormalized
@@ -583,6 +581,44 @@ is left to reconciliation (#26).
 Same `security invoker` / `user_id` / `PTxyz` posture as the two functions
 above: `PT400` for a non-positive amount, `PT404` for a foreign or unknown
 rule id, `PT409` when `p_effective_from` falls after the rule's own `ends_on`.
+
+### Moving a rule between accounts
+
+`public.move_recurring_rule(p_rule_id, p_account_id, p_effective_from)`
+(`supabase/migrations/20261229180000_move_recurring_rule.sql`, issue #69) is the
+other rule split. A move changes which account money leaves, never what is
+projected, so it differs from `split_recurring_rule` in two ways:
+
+- **The successor keeps the closed rule's `anchor_date`** and gains
+  `starts_on = p_effective_from`; the closed rule gets
+  `ends_on = p_effective_from - 1`. Both rules expand the same date series and
+  the bounds cut it in two, so there is no gap or duplicate for any date the
+  user picks, including one that isn't an occurrence. Re-anchoring would shift a
+  biweekly rule's phase and turn "the 31st" into "the 28th" for a move in
+  February.
+- **Hand-edited occurrences on or after the date are copied to the successor**
+  (`is_overridden`, still `projected`). The originals stay on the closed rule as
+  inert history, the same as after an amount split. Without the copy, a move
+  would silently drop the edit from the forecast.
+
+| rule | `account_id` | `anchor_date` | `starts_on` | `ends_on` |
+|---|---|---|---|---|
+| Rent (closed) | Checking | `2026-08-01` | `null` | `2026-09-30` |
+| Rent (moved from `2026-10-01`) | Savings | `2026-08-01` | `2026-10-01` | `null` |
+
+When nothing precedes the date, the whole rule moves: the successor takes over
+the original `starts_on`, the old rule is deleted, and `closed_rule_id` comes
+back null. That is refused with `PT409` if the rule has a settled occurrence,
+because deleting the rule would delete that record. `app/lib/recurring-item-move.ts`
+`moveSplitDate` widens a date to the rule's start when the rule has never
+occurred before it, so the database is not left with a closed rule that never
+produced anything.
+
+Codes: `PT400` when the rule is already on that account; `PT404` for a foreign,
+unknown or archived account, or a foreign or unknown rule; `PT409` for a date
+after the rule's `ends_on`. The client refuses a date before today, because the
+database has no notion of the user's calendar day. The client regenerates both
+rules afterwards, as for any split.
 
 ### Archiving, not deleting
 

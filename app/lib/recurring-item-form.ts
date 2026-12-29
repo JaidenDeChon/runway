@@ -210,6 +210,18 @@ export function isRecurringItemFormValid(form: RecurringItemForm): boolean {
 }
 
 /**
+ * Whether `form` differs from what the editor opened on. Compared by value:
+ * both sides are plain strings, numbers, booleans and arrays of numbers built
+ * from the same `seedRecurringItemForm` shape, so key order matches.
+ */
+export function isRecurringItemFormDirty(
+  form: RecurringItemForm,
+  seeded: RecurringItemForm,
+): boolean {
+  return JSON.stringify(form) !== JSON.stringify(seeded)
+}
+
+/**
  * The help line under a day picker. It says what the rule will do with the
  * current selection, because "nothing picked" is a real setting rather than
  * a blank field.
