@@ -44,10 +44,17 @@ interface PageWeight {
   readonly style: number
 }
 
-/** The layout a page names in `definePageMeta`, which the manifest doesn't record. */
+/**
+ * The layout a page names in `definePageMeta`, which the manifest doesn't
+ * record. A page whose meta can't be read fails the check instead of being
+ * weighed with a layout it doesn't use.
+ */
 function layoutOf(page: string): string {
   const source = readFileSync(join(ROOT, 'app', page), 'utf8')
-  return /definePageMeta\(\{[^}]*layout:\s*'([\w-]+)'/.exec(source)?.[1] ?? DEFAULT_LAYOUT
+  if (!source.includes('definePageMeta(')) return DEFAULT_LAYOUT
+  const layout = /definePageMeta\(\{[^}]*layout:\s*'([\w-]+)'/.exec(source)?.[1]
+  if (!layout) throw new Error(`can't read which layout ${page} uses from its definePageMeta`)
+  return layout
 }
 
 const gzipped = new Map<string, number>()
