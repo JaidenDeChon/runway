@@ -437,6 +437,17 @@ already the lower of the day's two values, so it already sat on the line. The to
 post-event balance for the day either way; only the filled dot's position can read differently.
 `markers`/`lowerOfDay` in `app/components/dashboard/BurndownChart.vue` is the only place this changed.
 
+### The chart as a table
+
+**View as table**, under the chart, swaps it for a table of the same days: a column per account
+shown, Combined when there are two or more, and what's due (`ForecastTable.vue`, issue #20). It
+opens on today and scrolls inside the card, with the day and the account names staying in view.
+**View as chart** swaps back.
+
+It exists because a line can't be read without seeing it, but it's shown to everyone: it's also
+how to look up one day's balance. The choice isn't remembered. No design covers it, so it uses
+the shadcn table and the card's own spacing.
+
 ### What the dashboard remembers
 
 Issue #12 moved two of this screen's controls from session-only state onto stored preferences, and

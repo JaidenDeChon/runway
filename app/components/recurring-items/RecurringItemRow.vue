@@ -49,14 +49,16 @@ const metaLine = computed(() => {
   <button
     type="button"
     class="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 lg:px-5 lg:py-4"
-    :aria-label="hasEnded ? `Edit ${props.item.name}, ended` : `Edit ${props.item.name}`"
     @click="$emit('select')"
   >
     <AccountSwatch v-if="props.account" :color="props.account.color" />
     <span v-else aria-hidden="true" class="inline-block size-2.5 shrink-0 rounded-full bg-muted-foreground" />
 
     <span class="min-w-0 flex-1">
-      <span class="block truncate font-medium">{{ props.item.name }}</span>
+      <!-- Read out with the verb, and with the schedule and amount that follow
+           it. An aria-label on the button would silence both. -->
+      <span class="sr-only">Edit {{ props.item.name }}</span>
+      <span aria-hidden="true" class="block truncate font-medium">{{ props.item.name }}</span>
       <span class="mt-0.5 block text-xs text-muted-foreground">{{ metaLine }}</span>
     </span>
 
@@ -68,10 +70,10 @@ const metaLine = computed(() => {
           :amount="amount"
           signed
           :colored="props.item.kind === 'income'"
-          :label="props.item.name"
         />
-        <Badge v-if="isVariableBill" class="border-transparent bg-accent text-muted-foreground" aria-label="Estimated amount">
-          Est.
+        <Badge v-if="isVariableBill" class="relative border-transparent bg-accent text-muted-foreground">
+          <span class="sr-only">Estimated amount</span>
+          <span aria-hidden="true">Est.</span>
         </Badge>
       </span>
       <ChevronRight aria-hidden="true" class="size-4 shrink-0 text-muted-foreground" />

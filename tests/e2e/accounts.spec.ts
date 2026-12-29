@@ -77,7 +77,7 @@ test.describe('creating and managing an account', () => {
     await page.locator('#account-name').fill('E2E Checking')
     await page.locator('#account-balance').fill('1500')
 
-    // Located by `AccountRow`'s own `aria-label`, which is unambiguous even
+    // Located by the "Edit <name>" each row reads out first, which is unambiguous even
     // while the dialog's own submit button carries the same visible text
     // ("Add account" on the trigger, "Add account" on the submit button too).
     const row = page.getByRole('button', { name: 'Edit E2E Checking' })

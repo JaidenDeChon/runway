@@ -167,7 +167,7 @@ function onReset(): void {
           <Badge
             v-if="props.previewed"
             variant="outline"
-            class="shrink-0 border-chart-5 text-chart-5"
+            class="shrink-0 border-chart-5 text-what-if"
           >
             Previewed
           </Badge>
@@ -217,7 +217,7 @@ function onReset(): void {
         class="flex-1 lg:flex-none"
         :disabled="!dirty || props.pending"
         :aria-label="updateOneLabel(props.occurrence.label, props.occurrence.date)"
-        :class="cn(props.whatIf && dirty && 'border-chart-5 text-chart-5')"
+        :class="cn(props.whatIf && dirty && 'border-chart-5 text-what-if')"
         @click="apply('one')"
       >
         Update one
@@ -229,7 +229,7 @@ function onReset(): void {
         class="flex-1 lg:flex-none"
         :disabled="!dirty || props.pending || !props.canUpdateAll"
         :aria-label="updateAllLabel(props.occurrence.label, props.occurrence.date)"
-        :class="cn(props.whatIf && dirty && props.canUpdateAll && 'border-chart-5 text-chart-5')"
+        :class="cn(props.whatIf && dirty && props.canUpdateAll && 'border-chart-5 text-what-if')"
         @click="apply('all')"
       >
         Update all

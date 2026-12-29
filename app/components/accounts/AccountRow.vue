@@ -65,14 +65,16 @@ const metaLine = computed(() => {
     type="button"
     class="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 lg:px-5 lg:py-4"
     :class="cn(isArchived && 'opacity-70')"
-    :aria-label="isArchived ? `View ${props.account.name}` : `Edit ${props.account.name}`"
     @click="$emit('select')"
   >
     <AccountSwatch :color="props.account.color" />
 
     <span class="min-w-0 flex-1">
       <span class="flex flex-wrap items-center gap-2">
-        <span class="truncate font-medium">{{ props.account.name }}</span>
+        <!-- Read out with the verb, and with the balance and date that follow it.
+             An aria-label on the button would silence both. -->
+        <span class="sr-only">{{ isArchived ? 'View' : 'Edit' }} {{ props.account.name }}</span>
+        <span aria-hidden="true" class="truncate font-medium">{{ props.account.name }}</span>
         <Badge v-if="props.account.isDiscretionarySource" variant="secondary">
           Discretionary source
         </Badge>

@@ -14,6 +14,8 @@ import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/s
 import { useOccurrenceMaterialization } from '@/composables/useOccurrenceMaterialization'
 import { resolveBreadcrumbs } from '@/lib/navigation'
 
+const CONTENT_ID = 'content'
+
 const route = useRoute()
 const crumbs = computed(() => resolveBreadcrumbs(route.path))
 
@@ -45,6 +47,14 @@ const sidebarOpen = useCookie<boolean>('sidebar_state', { default: () => true })
 
 <template>
   <SidebarProvider :default-open="sidebarOpen">
+    <!-- First in the tab order, so a keyboard user can pass the menu on every
+         page instead of walking through it. -->
+    <a
+      :href="`#${CONTENT_ID}`"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-4 focus:py-3 focus:text-sm focus:font-medium focus:ring-3 focus:ring-ring/50 focus:outline-none"
+    >
+      Skip to content
+    </a>
     <AppSidebar />
     <SidebarInset>
       <header
@@ -71,7 +81,7 @@ const sidebarOpen = useCookie<boolean>('sidebar_state', { default: () => true })
           </div>
         </div>
       </header>
-      <div class="flex flex-1 flex-col gap-4 p-4">
+      <div :id="CONTENT_ID" tabindex="-1" class="flex flex-1 flex-col gap-4 p-4 outline-none">
         <slot />
       </div>
     </SidebarInset>

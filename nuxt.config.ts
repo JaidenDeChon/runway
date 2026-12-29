@@ -36,6 +36,9 @@ export default defineNuxtConfig({
   // '@/components/ui/*' anyway, so nothing depends on their auto-registration.
   components: [{ path: '~/components', extensions: ['vue'] }],
 
+  // Screen readers pick a voice from this.
+  app: { head: { htmlAttrs: { lang: 'en' } } },
+
   css: ['~/assets/css/tailwind.css'],
 
   hooks: {

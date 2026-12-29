@@ -47,7 +47,7 @@ const tint = computed(() => {
 
 /**
  * The `+`/`−` is a glyph, and colour carries the same meaning again — neither
- * survives being read aloud, so signed figures get an explicit spoken label.
+ * survives being read aloud, so signed figures are also written out in words.
  */
 const spoken = computed(() =>
   props.signed || props.colored
@@ -57,8 +57,10 @@ const spoken = computed(() =>
 </script>
 
 <template>
-  <span
-    :class="cn('font-mono tabular-nums', SIZES[props.size], tint)"
-    :aria-label="spoken"
-  >{{ text }}</span>
+  <!-- Hidden text, because an aria-label on a plain span is ignored. `relative`
+       keeps it from stretching a scroller further up the page. -->
+  <span :class="cn('font-mono tabular-nums', SIZES[props.size], tint, spoken && 'relative')">
+    <span v-if="spoken" class="sr-only">{{ spoken }}</span>
+    <span :aria-hidden="spoken ? true : undefined">{{ text }}</span>
+  </span>
 </template>

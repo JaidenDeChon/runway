@@ -26,6 +26,17 @@
   "routes": [
     { "name": "Sign in", "path": "/sign-in" },
     { "name": "Dashboard", "path": "/", "auth": true },
+    {
+      "name": "Dashboard as a table",
+      "path": "/",
+      "auth": true,
+      "full_page": false,
+      "actions": [
+        {
+          "click": "button:has-text('View as table'), [data-slot=card-title]:has-text('Balance forecast')"
+        }
+      ]
+    },
     { "name": "Accounts", "path": "/accounts", "auth": true },
     { "name": "Recurring items", "path": "/recurring-items", "auth": true },
     { "name": "Will I make it?", "path": "/will-i-make-it", "auth": true },
@@ -35,7 +46,7 @@
       "auth": true,
       "full_page": false,
       "actions": [
-        { "click": "button[aria-label='Edit Checking']" },
+        { "click": "button:has-text('Checking'):visible" },
         { "wait_for": "[role=dialog]" }
       ]
     },
@@ -57,7 +68,7 @@
       "auth": true,
       "full_page": false,
       "actions": [
-        { "click": "button[aria-label='Edit Paycheck']" },
+        { "click": "button:has-text('Paycheck'):visible" },
         { "wait_for": "[role=dialog]" }
       ]
     },
@@ -67,7 +78,7 @@
       "auth": true,
       "full_page": false,
       "actions": [
-        { "click": "button[aria-label='Edit Paycheck']" },
+        { "click": "button:has-text('Paycheck'):visible" },
         { "wait_for": "[role=dialog]" },
         { "click": "#recurring-move, #recurring-has-end-help" }
       ]
@@ -80,7 +91,7 @@
       "viewports": ["phone"],
       "themes": ["light"],
       "actions": [
-        { "click": "button[aria-label='Edit Paycheck']" },
+        { "click": "button:has-text('Paycheck'):visible" },
         { "wait_for": "[role=dialog]" },
         { "fill": ["#recurring-name", "Paycheck, new job"] }
       ]
@@ -93,7 +104,7 @@
       "viewports": ["phone"],
       "themes": ["light"],
       "actions": [
-        { "click": "button[aria-label='Edit Paycheck']" },
+        { "click": "button:has-text('Paycheck'):visible" },
         { "wait_for": "[role=dialog]" },
         { "click": "#recurring-move, #recurring-has-end-help" },
         { "fill": ["#recurring-move-from, #recurring-next-occurrence", "2026-09-01"] }

@@ -134,7 +134,7 @@ function openAdd(): void {
       </template>
 
       <div class="flex flex-col gap-2 border-t p-3 lg:hidden">
-        <Button variant="outline" class="w-full border-dashed text-primary" @click="openAdd">
+        <Button variant="outline" class="w-full border-dashed text-link" @click="openAdd">
           <Plus aria-hidden="true" class="size-4" />
           Add account
         </Button>

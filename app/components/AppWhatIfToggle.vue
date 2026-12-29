@@ -74,7 +74,7 @@ function setWhatIf(value: boolean): void {
       cn(
         buttonVariants({ variant: 'outline', size: 'sm' }),
         'cursor-pointer gap-2 has-focus-visible:border-ring has-focus-visible:ring-3 has-focus-visible:ring-ring/50',
-        on ? 'border-chart-5 text-chart-5 hover:text-chart-5' : 'text-muted-foreground',
+        on ? 'border-chart-5 text-what-if hover:text-what-if' : 'text-muted-foreground',
       )
     "
     data-slot="what-if-toggle"

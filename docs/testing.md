@@ -197,6 +197,13 @@ Traces, screenshots and video are kept **on failure only** and uploaded as CI
 artifacts. They contain rendered page content, which for this app means
 balances, so they are never echoed into the log and never committed.
 
+### It checks accessibility on every screen
+
+`accessibility.spec.ts` runs axe over every screen and editor in both themes,
+and measures touch targets on a phone. Add a new screen or dialog to its lists.
+What it covers, and what only a person with a phone can check, is in
+[`accessibility.md`](./accessibility.md).
+
 ### It asserts three endpoints are local, not two
 
 An E2E run drives real writes through a real browser, and there are three

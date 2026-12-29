@@ -22,7 +22,7 @@ Tailwind 4 is configured in CSS, not in a `tailwind.config.ts`. There is no JS c
 
 ## What exists
 
-Semantic surface tokens (`--background`, `--foreground`, `--card`, `--popover`, `--primary`, `--secondary`, `--muted`, `--accent`, `--destructive`, `--border`, `--input`, `--ring`), the sidebar set (`--sidebar*`), the chart series `--chart-1` … `--chart-5`, and `--radius` with its `sm`/`md`/`lg`/`xl` derivations.
+Semantic surface tokens (`--background`, `--foreground`, `--card`, `--popover`, `--primary`, `--secondary`, `--muted`, `--accent`, `--destructive`, `--border`, `--input`, `--ring`), the sidebar set (`--sidebar*`), the chart series `--chart-1` … `--chart-5`, three tokens that exist for contrast (`--link` and `--what-if`, which are `--primary` and `--chart-5` when they are words rather than fills, and `--control`, the edge of a checkbox, radio or switch), and `--radius` with its `sm`/`md`/`lg`/`xl` derivations.
 
 Every one of them is defined twice — once under `:root` and once under `.dark`. Both themes always work; that isn't optional.
 

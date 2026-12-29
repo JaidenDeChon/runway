@@ -8,6 +8,7 @@
  * rather than replaced, so somebody who mistyped can correct it without going
  * back.
  */
+
 import { computed, ref } from 'vue'
 import AuthCard from '@/components/auth/AuthCard.vue'
 import AuthMessage from '@/components/auth/AuthMessage.vue'
@@ -15,6 +16,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import type { AuthActionResult } from '@/composables/useAuthActions'
+import { STANDALONE_LINK } from '@/lib/standalone-link'
+import { cn } from '@/lib/utils'
 
 definePageMeta({ layout: 'auth' })
 useHead({ title: 'Reset your password · Runway' })
@@ -65,7 +68,10 @@ async function onSubmit(): Promise<void> {
     <AuthMessage :text="result?.message ?? null" :tone="result?.tone ?? 'notice'" />
 
     <p class="text-center text-sm text-muted-foreground">
-      <NuxtLink to="/sign-in" class="text-foreground underline underline-offset-4">
+      <NuxtLink
+        to="/sign-in"
+        :class="cn(STANDALONE_LINK, 'text-foreground underline underline-offset-4')"
+      >
         Back to sign in
       </NuxtLink>
     </p>
