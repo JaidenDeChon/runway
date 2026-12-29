@@ -244,6 +244,7 @@ describe.skipIf(LOCAL_STACK === null)(
             isDiscretionarySource: false,
           },
         ],
+        recordedSpans: [],
         balanceHistory: [{ accountId: 'a', balance: 500_000, asOf: '2026-06-01' }],
       })
       const accountId = household.accountIds.get('a')
@@ -267,6 +268,7 @@ describe.skipIf(LOCAL_STACK === null)(
         accounts: [account],
         recurringItems: [],
         transactions: [],
+        recordedSpans: [],
         balanceHistory: toBalanceHistory(historyResult.data),
         monthlyDiscretionarySpend: 0,
         safetyCushion: 0,

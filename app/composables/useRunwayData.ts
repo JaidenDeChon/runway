@@ -380,6 +380,7 @@ export function useRunwayData() {
     accounts: accounts.value,
     recurringItems: recurringItems.value,
     transactions: remote.value.transactions,
+    recordedSpans: remote.value.recordedSpans,
     balanceHistory: remote.value.balanceHistory,
     monthlyDiscretionarySpend: monthlyDiscretionarySpend.value,
     safetyCushion: safetyCushion.value,

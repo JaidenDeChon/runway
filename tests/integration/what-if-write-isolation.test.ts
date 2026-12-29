@@ -115,6 +115,7 @@ const STORED: RunwayData = {
   accounts: [ACCOUNT],
   recurringItems: [RENT],
   transactions: [],
+  recordedSpans: [],
   balanceHistory: [],
   monthlyDiscretionarySpend: toMinorUnits(0),
   safetyCushion: toMinorUnits(200),

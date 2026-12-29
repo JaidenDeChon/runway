@@ -15,7 +15,7 @@ import { dailyDiscretionary } from './discretionary'
 import type { MinorUnits } from './money'
 import type { OccurrenceOverride } from './overrides'
 import { applyOverrides } from './overrides'
-import type { Account, BalanceSnapshot, RecurringItem, RunwayData } from './types'
+import type { Account, BalanceSnapshot, RecordedSpan, RecurringItem, RunwayData } from './types'
 
 /** $250 of headroom above the cushion is the boundary between Covered and Tight. */
 export const TIGHT_THRESHOLD: MinorUnits = 25_000
@@ -233,9 +233,25 @@ export function occurrencesIn(data: RunwayData, window: ProjectionWindow): Occur
   return visible
 }
 
+/** Answers whether a statement already accounts for everything on that account that day. */
+function recordedDays(data: RunwayData): (accountId: string, date: IsoDate) => boolean {
+  const spans = new Map<string, RecordedSpan[]>()
+  for (const span of data.recordedSpans) {
+    const existing = spans.get(span.accountId)
+    if (existing) existing.push(span)
+    else spans.set(span.accountId, [span])
+  }
+  return (accountId, date) =>
+    spans
+      .get(accountId)
+      ?.some(({ from, to }) => compareDates(from, date) <= 0 && compareDates(date, to) <= 0) ??
+    false
+}
+
 /**
- * Per-account, per-day balance deltas: recurring occurrences, transactions and
- * the flat discretionary drain.
+ * Per-account, per-day balance deltas: transactions, plus the recurring
+ * occurrences and the flat discretionary drain on every day a statement hasn't
+ * already recorded.
  */
 function buildDeltas(
   data: RunwayData,
@@ -252,8 +268,11 @@ function buildDeltas(
     perAccount.set(date, (perAccount.get(date) ?? 0) + amount)
   }
 
-  for (const occurrence of occurrences)
-    add(occurrence.accountId, occurrence.date, occurrence.amount)
+  const isRecorded = recordedDays(data)
+  for (const occurrence of occurrences) {
+    if (!isRecorded(occurrence.accountId, occurrence.date))
+      add(occurrence.accountId, occurrence.date, occurrence.amount)
+  }
 
   // Whether two of these are halves of one transfer makes no difference here:
   // equal and opposite amounts on one day cancel on the combined line anyway.
@@ -264,8 +283,10 @@ function buildDeltas(
   // exactly what the user said it costs — see `domain/discretionary.ts`.
   const source = accounts.find((account) => account.isDiscretionarySource)
   if (source && data.monthlyDiscretionarySpend > 0) {
-    for (const date of days)
-      add(source.id, date, -dailyDiscretionary(data.monthlyDiscretionarySpend, date))
+    for (const date of days) {
+      if (!isRecorded(source.id, date))
+        add(source.id, date, -dailyDiscretionary(data.monthlyDiscretionarySpend, date))
+    }
   }
 
   return deltas
@@ -291,6 +312,36 @@ function readingsFor(data: RunwayData, account: Account): BalanceSnapshot[] {
     ...earlier,
     { accountId: account.id, balance: account.balance, asOf: account.balanceAsOf },
   ]
+}
+
+/**
+ * The earliest transaction a forecast can depend on, or `null` when there are
+ * no accounts to forecast. A caller loading years of imported history can leave
+ * everything before this unread.
+ *
+ * A balance reading already contains all that came before it, so for each
+ * account only what follows the last reading taken at or before the window's
+ * start can move a visible day. `lookBackDays` is how long before an account's
+ * newest reading that window could open. Too large a number only reads more
+ * than was needed, so be generous: a reading can be dated ahead of today.
+ */
+export function transactionsNeededFrom(
+  accounts: readonly Account[],
+  balanceHistory: readonly BalanceSnapshot[],
+  lookBackDays: number,
+): IsoDate | null {
+  let neededFrom: IsoDate | null = null
+  for (const account of accounts) {
+    const windowStart = addDays(account.balanceAsOf, -lookBackDays)
+    const anchor = balanceHistory
+      .filter(
+        ({ accountId, asOf }) => accountId === account.id && compareDates(asOf, windowStart) <= 0,
+      )
+      .reduce<IsoDate | null>((latest, { asOf }) => (latest ? maxDate(latest, asOf) : asOf), null)
+    const from = anchor ?? windowStart
+    neededFrom = neededFrom ? minDate(neededFrom, from) : from
+  }
+  return neededFrom
 }
 
 /**

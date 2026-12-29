@@ -92,6 +92,7 @@ describe.skipIf(LOCAL_STACK === null)('transactions', () => {
       accounts: accounts.map((entry) => ({ ...entry, id: accountId(entry.id) })),
       recurringItems: [],
       transactions,
+      recordedSpans: [],
       balanceHistory: [],
       monthlyDiscretionarySpend: 0,
       safetyCushion: 0,

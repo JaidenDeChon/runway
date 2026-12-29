@@ -69,6 +69,7 @@ const data = (over: Partial<RunwayData>): RunwayData => ({
   accounts: [],
   recurringItems: [],
   transactions: [],
+  recordedSpans: [],
   balanceHistory: [],
   monthlyDiscretionarySpend: 0,
   safetyCushion: 60_000,

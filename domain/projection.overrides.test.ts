@@ -46,6 +46,7 @@ function baseData(over: Partial<RunwayData> = {}): RunwayData {
     accounts: [account],
     recurringItems: [rentItem],
     transactions: [],
+    recordedSpans: [],
     balanceHistory: [],
     monthlyDiscretionarySpend: 0,
     safetyCushion: 0,
