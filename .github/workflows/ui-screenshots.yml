@@ -59,8 +59,23 @@ jobs:
       UI_SHOTS_EMAIL: user-a@runway.test
       UI_SHOTS_PASSWORD: runway-local-a
     steps:
+      # A manual run skips the job's own fork check above, and what follows
+      # builds the PR's code with a token that can write to this repo.
+      - name: Refuse a pull request from a fork
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+        run: |
+          head_repo=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.head.repo.full_name')
+          if [ "$head_repo" != "$GITHUB_REPOSITORY" ]; then
+            echo "::error::Pull request $PR comes from another repository, so its code isn't run here."
+            exit 1
+          fi
+
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || format('refs/pull/{0}/head', inputs.pr) }}
           fetch-depth: 0
 
