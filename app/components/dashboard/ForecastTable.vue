@@ -57,7 +57,7 @@ onMounted(() => {
       <TableCaption class="sr-only">
         Each account's balance at the end of each day. Days after today are projected.
       </TableCaption>
-      <TableHeader class="sticky top-0 z-10 bg-card">
+      <TableHeader class="sticky top-0 z-10 bg-card shadow-[0_1px_0_var(--border)]">
         <TableRow>
           <TableHead scope="col" class="sticky left-0 bg-card">Day</TableHead>
           <TableHead v-for="entry in props.series" :key="entry.id" scope="col" class="text-right">
