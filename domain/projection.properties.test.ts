@@ -14,7 +14,7 @@
  * stored balance already has that bill taken out of it.
  */
 
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { addDays, compareDates } from './dates'
 import type { DayPoint, Projection } from './projection'
