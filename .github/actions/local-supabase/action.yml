@@ -19,6 +19,13 @@ runs:
       with:
         version: 2.122.0
 
+    # The stack's ports (supabase/config.toml) sit inside the range Linux hands
+    # to outgoing connections, so now and then a download still open on the
+    # runner holds one and the stack fails with "address already in use".
+    - name: Keep the stack's ports free
+      shell: bash
+      run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+
     # The excluded containers are the ones nothing under test touches. What
     # stays is what the suites actually speak to: postgres, kong (the API URL),
     # gotrue (signInWithPassword) and postgrest. Dropping the rest is minutes
