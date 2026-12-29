@@ -303,6 +303,12 @@ describe.skipIf(LOCAL_STACK === null)('move_recurring_rule', () => {
     expect((await readItem(seeded.ruleId)).endsOn).toBeUndefined()
   })
 
+  it('refuses a move with no date, rather than leaving two open-ended halves', async () => {
+    const seeded = await seedRent()
+    expect((await move(seeded, null as unknown as IsoDate)).error?.code).toBe('PT400')
+    expect((await readItem(seeded.ruleId)).endsOn).toBeUndefined()
+  })
+
   it("refuses a date past the rule's own end", async () => {
     const seeded = await seedRent({ endsOn: '2026-09-30' })
     expect((await move(seeded, '2026-10-01')).error?.code).toBe('PT409')

@@ -21,7 +21,12 @@ import {
 import { useRunwayData } from '@/composables/useRunwayData'
 import { useToday } from '@/composables/useToday'
 import { formatDateShort } from '@/lib/format'
-import { moveDateProblem, moveDestinations, seedMoveForm } from '@/lib/recurring-item-move'
+import {
+  MOVE_IDS,
+  moveDateProblem,
+  moveDestinations,
+  seedMoveForm,
+} from '@/lib/recurring-item-move'
 import { nextOccurrenceOnOrAfter } from '~~/domain/cadence'
 import type { RecurringItem } from '~~/domain/types'
 
@@ -58,8 +63,11 @@ async function onMove(): Promise<void> {
       today: today.value,
     })
     emit('moved')
-  } catch {
-    errorMessage.value = 'Could not move this item. Check your connection and try again.'
+  } catch (err) {
+    errorMessage.value =
+      err instanceof Error && err.message === 'save-failed-gone'
+        ? 'This item or that account is no longer there. Reload the page and try again.'
+        : 'Could not move this item. Check your connection and try again.'
   } finally {
     moving.value = false
   }
@@ -69,12 +77,12 @@ async function onMove(): Promise<void> {
 <template>
   <form class="flex flex-col gap-4" @submit.prevent="onMove">
     <div class="flex flex-col gap-2">
-      <Label for="recurring-move-account">New account</Label>
+      <Label :for="MOVE_IDS.account">New account</Label>
       <Select
         :model-value="form.toAccountId"
         @update:model-value="(value) => value && (form.toAccountId = value as string)"
       >
-        <SelectTrigger id="recurring-move-account" class="w-full">
+        <SelectTrigger :id="MOVE_IDS.account" class="w-full">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -86,19 +94,19 @@ async function onMove(): Promise<void> {
     </div>
 
     <div class="flex flex-col gap-2">
-      <Label for="recurring-move-from">Move from this date on</Label>
+      <Label :for="MOVE_IDS.from">Move from this date on</Label>
       <Input
-        id="recurring-move-from"
+        :id="MOVE_IDS.from"
         v-model="form.from"
         type="date"
         :min="today"
         :max="props.item.endsOn"
         class="w-full font-mono"
         :aria-invalid="problem !== null"
-        aria-describedby="recurring-move-outcome"
+        :aria-describedby="MOVE_IDS.outcome"
       />
       <p
-        id="recurring-move-outcome"
+        :id="MOVE_IDS.outcome"
         aria-live="polite"
         :class="problem ? 'text-sm text-destructive' : 'text-xs text-muted-foreground'"
       >

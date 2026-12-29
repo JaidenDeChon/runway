@@ -46,6 +46,12 @@ begin
     raise exception 'not authenticated';
   end if;
 
+  -- Every comparison below is null for a null date, and none of them would
+  -- stop the split: both halves would end up unbounded, billed twice.
+  if p_effective_from is null then
+    raise sqlstate 'PT400' using message = 'a move needs a date';
+  end if;
+
   select * into v_rule
     from public.recurring_rules
    where id = p_rule_id

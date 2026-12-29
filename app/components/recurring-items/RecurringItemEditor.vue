@@ -62,7 +62,7 @@ import {
   toDayNumbers,
   WEEKDAY_OPTIONS,
 } from '@/lib/recurring-item-form'
-import { moveDestinations } from '@/lib/recurring-item-move'
+import { MOVE_IDS, moveDestinations } from '@/lib/recurring-item-move'
 import { SEGMENTED_SEGMENT, SEGMENTED_TRACK } from '@/lib/segmented-control'
 import { cn } from '@/lib/utils'
 import { nextOccurrenceOnOrAfter } from '~~/domain/cadence'
@@ -161,14 +161,11 @@ const moveBlocker = computed(() => {
   return null
 })
 
-const MOVE_BUTTON_ID = 'recurring-move'
-const MOVE_FIRST_FIELD_ID = 'recurring-move-account'
-
 /** Swaps the editor's step and puts focus where the new step starts, since the pressed button is gone. */
 async function setMoving(value: boolean): Promise<void> {
   moving.value = value
   await nextTick()
-  document.getElementById(value ? MOVE_FIRST_FIELD_ID : MOVE_BUTTON_ID)?.focus()
+  document.getElementById(value ? MOVE_IDS.account : MOVE_IDS.button)?.focus()
 }
 
 async function onSave(): Promise<void> {
@@ -285,21 +282,22 @@ async function onDelete(): Promise<void> {
       <!-- Read-only above and an explicit action here: a live rule's account
            can't be edited in place (docs/database/schema.md, "Why the rule FK
            carries account_id"), so a move splits the rule on a date. -->
-      <div v-if="isEditing" class="flex flex-col gap-2">
+      <div v-if="isEditing">
         <Button
-          :id="MOVE_BUTTON_ID"
+          :id="MOVE_IDS.button"
           type="button"
           variant="outline"
           class="w-full"
           :disabled="moveBlocker !== null || saving"
-          :aria-describedby="moveBlocker ? 'recurring-move-blocker' : undefined"
+          :aria-describedby="moveBlocker ? MOVE_IDS.blocker : undefined"
           @click="setMoving(true)"
         >
           <ArrowRightLeft aria-hidden="true" class="size-4" />
           Move to another account
         </Button>
-        <p v-if="moveBlocker" id="recurring-move-blocker" class="text-xs text-muted-foreground">
-          {{ moveBlocker }}
+        <!-- Always in the page, so the reason is announced when an edit makes it appear. -->
+        <p :id="MOVE_IDS.blocker" aria-live="polite" class="text-xs text-muted-foreground">
+          <span v-if="moveBlocker" class="block pt-2">{{ moveBlocker }}</span>
         </p>
       </div>
 

@@ -210,15 +210,15 @@ export function isRecurringItemFormValid(form: RecurringItemForm): boolean {
 }
 
 /**
- * Whether `form` differs from what the editor opened on. Compared by value:
- * both sides are plain strings, numbers, booleans and arrays of numbers built
- * from the same `seedRecurringItemForm` shape, so key order matches.
+ * Whether `form` differs from what the editor opened on. Compared field by
+ * field and by value: each one is a string, number, boolean or number array.
  */
 export function isRecurringItemFormDirty(
   form: RecurringItemForm,
   seeded: RecurringItemForm,
 ): boolean {
-  return JSON.stringify(form) !== JSON.stringify(seeded)
+  const fields = Object.keys(seeded) as (keyof RecurringItemForm)[]
+  return fields.some((field) => JSON.stringify(form[field]) !== JSON.stringify(seeded[field]))
 }
 
 /**

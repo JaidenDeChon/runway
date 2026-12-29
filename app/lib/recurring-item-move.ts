@@ -13,6 +13,15 @@ import type { IsoDate } from '~~/domain/dates'
 import { compareDates, isIsoDate, maxDate } from '~~/domain/dates'
 import type { Account, RecurringItem } from '~~/domain/types'
 
+/** Shared by the editor and its move step: focus and descriptions point at each other's elements. */
+export const MOVE_IDS = {
+  button: 'recurring-move',
+  blocker: 'recurring-move-blocker',
+  account: 'recurring-move-account',
+  from: 'recurring-move-from',
+  outcome: 'recurring-move-outcome',
+} as const
+
 export interface RecurringItemMoveForm {
   toAccountId: string
   /** The first day the item belongs to the new account. */
