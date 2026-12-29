@@ -10,24 +10,24 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     commit-message:
-      prefix: 'chore(deps)'
+      prefix: "chore(deps)"
     ignore:
       # @types/node tracks the runtime major, not the newest release: Netlify
       # builds on NODE_VERSION 22.23.3 and `engines.node` is >=22.19.0. Typing
       # against a newer major would let a call to a Node 26-only API typecheck
       # clean and fail in production. Raise the floor in netlify.toml and
       # engines first, then this entry.
-      - dependency-name: '@types/node'
-        update-types: ['version-update:semver-major']
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
       # TypeScript 7 (the native compiler) has no JS compiler API yet, which
       # vue-tsc needs. Remove this once vue-tsc supports it.
       - dependency-name: typescript
-        versions: ['>=7.0.0']
+        versions: [">=7.0.0"]
     groups:
       nuxt:
-        patterns: ['nuxt', '@nuxt/*', '@nuxtjs/*']
+        patterns: ["nuxt", "@nuxt/*", "@nuxtjs/*"]
       shadcn:
-        patterns: ['shadcn-vue', 'reka-ui', '@lucide/vue', 'tailwind*', '@tailwindcss/*']
+        patterns: ["shadcn-vue", "reka-ui", "@lucide/vue", "tailwind*", "@tailwindcss/*"]
       minor-and-patch:
         update-types: [minor, patch]
 
@@ -36,4 +36,4 @@ updates:
     schedule:
       interval: weekly
     commit-message:
-      prefix: 'chore(ci)'
+      prefix: "chore(ci)"
