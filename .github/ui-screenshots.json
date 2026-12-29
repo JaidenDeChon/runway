@@ -1,0 +1,53 @@
+{
+  "viewports": [
+    { "name": "desktop", "width": 1280, "height": 800 },
+    { "name": "phone", "width": 375, "height": 812, "mobile": true }
+  ],
+  "themes": [
+    {
+      "name": "light",
+      "color_scheme": "light",
+      "local_storage": { "runway-color-mode": "light" }
+    },
+    {
+      "name": "dark",
+      "color_scheme": "dark",
+      "local_storage": { "runway-color-mode": "dark" }
+    }
+  ],
+  "loading_selectors": ["[data-slot=skeleton]"],
+  "auth": {
+    "login_path": "/sign-in",
+    "email_selector": "#sign-in-email",
+    "password_selector": "#sign-in-password",
+    "submit_selector": "form:has(#sign-in-password) button[type=submit]",
+    "success_selector": "[data-slot=sidebar-trigger]"
+  },
+  "routes": [
+    { "name": "Sign in", "path": "/sign-in" },
+    { "name": "Dashboard", "path": "/", "auth": true },
+    { "name": "Accounts", "path": "/accounts", "auth": true },
+    { "name": "Recurring items", "path": "/recurring-items", "auth": true },
+    { "name": "Will I make it?", "path": "/will-i-make-it", "auth": true },
+    {
+      "name": "Edit account",
+      "path": "/accounts",
+      "auth": true,
+      "full_page": false,
+      "actions": [
+        { "click": "button[aria-label='Edit Checking']" },
+        { "wait_for": "[role=dialog]" }
+      ]
+    },
+    {
+      "name": "Edit recurring item",
+      "path": "/recurring-items",
+      "auth": true,
+      "full_page": false,
+      "actions": [
+        { "click": "button[aria-label='Edit Paycheck']" },
+        { "wait_for": "[role=dialog]" }
+      ]
+    }
+  ]
+}
