@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { Landmark, Plus } from '@lucide/vue'
+import { FileUp, Landmark, Plus } from '@lucide/vue'
 import AppPage from '@/components/AppPage.vue'
 import AccountEditor from '@/components/accounts/AccountEditor.vue'
 import AccountRow from '@/components/accounts/AccountRow.vue'
 import DiscretionarySpendCard from '@/components/accounts/DiscretionarySpendCard.vue'
 import SafetyCushionCard from '@/components/accounts/SafetyCushionCard.vue'
+import ImportTransactions from '@/components/transaction-import/ImportTransactions.vue'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -48,6 +49,7 @@ const showSkeleton = computed(
   () => isLoading.value && accounts.value.length === 0 && archived.value.length === 0,
 )
 
+const importOpen = ref(false)
 const editorOpen = ref(false)
 const editing = ref<Account | null>(null)
 
@@ -67,10 +69,21 @@ function openAdd(): void {
     <template #actions>
       <!-- Desktop placement of the same action the dashed in-card button
            offers on mobile; only ever one of the two is visible. -->
-      <Button class="hidden lg:inline-flex" @click="openAdd">
-        <Plus aria-hidden="true" class="size-4" />
-        Add account
-      </Button>
+      <div class="hidden gap-2 lg:flex">
+        <Button
+          v-if="accounts.length > 0"
+          variant="outline"
+          aria-label="Import transactions"
+          @click="importOpen = true"
+        >
+          <FileUp aria-hidden="true" class="size-4" />
+          Import
+        </Button>
+        <Button @click="openAdd">
+          <Plus aria-hidden="true" class="size-4" />
+          Add account
+        </Button>
+      </div>
     </template>
 
     <Card class="gap-0 overflow-hidden py-0">
@@ -109,10 +122,19 @@ function openAdd(): void {
         </div>
       </template>
 
-      <div class="border-t p-3 lg:hidden">
+      <div class="flex flex-col gap-2 border-t p-3 lg:hidden">
         <Button variant="outline" class="w-full border-dashed text-primary" @click="openAdd">
           <Plus aria-hidden="true" class="size-4" />
           Add account
+        </Button>
+        <Button
+          v-if="accounts.length > 0"
+          variant="ghost"
+          class="w-full"
+          @click="importOpen = true"
+        >
+          <FileUp aria-hidden="true" class="size-4" />
+          Import transactions
         </Button>
       </div>
     </Card>
@@ -161,6 +183,7 @@ function openAdd(): void {
       </div>
     </Card>
 
+    <ImportTransactions v-model:open="importOpen" />
     <AccountEditor v-model:open="editorOpen" :account="editing" />
   </AppPage>
 </template>

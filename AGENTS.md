@@ -26,7 +26,9 @@ apply-to-future writes `public.recurring_rules` through
 `split_recurring_rule` — a rule split, never a bulk occurrence rewrite.
 Issue #56 folded transfers into `public.transactions`: a move between two of
 the user's own accounts is two ordinary transactions sharing a
-`transfer_group_id`. **No record is session-local any more.** `domain/seed.ts` is now a fixture the tests and the local database's seed
+`transfer_group_id`. Issue #22 added the one screen that writes that table:
+`/accounts` imports a bank's CSV or OFX file through `import_transactions`.
+**No record is session-local any more.** `domain/seed.ts` is now a fixture the tests and the local database's seed
 build from, not something the running app ever reads.
 
 That remains explicitly *not* a call for browser-local persistence. Anything

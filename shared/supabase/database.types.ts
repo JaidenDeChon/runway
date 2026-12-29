@@ -119,16 +119,36 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
-                },"transactions": {
+                },"transaction_imports": {
                   Row: {
-                    "account_id": string,"amount_cents": number,"created_at": string,"description": string,"id": string,"occurred_on": string,"transfer_group_id": string | null,"updated_at": string,"user_id": string
+                    "account_id": string,"covers_from": string,"covers_to": string,"created_at": string,"id": string,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "account_id": string,"amount_cents": number,"created_at"?: string,"description": string,"id"?: string,"occurred_on": string,"transfer_group_id"?: string | null,"updated_at"?: string,"user_id": string
+                    "account_id": string,"covers_from": string,"covers_to": string,"created_at"?: string,"id"?: string,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "account_id"?: string,"amount_cents"?: number,"created_at"?: string,"description"?: string,"id"?: string,"occurred_on"?: string,"transfer_group_id"?: string | null,"updated_at"?: string,"user_id"?: string
+                    "account_id"?: string,"covers_from"?: string,"covers_to"?: string,"created_at"?: string,"id"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "transaction_imports_account_fk"
+      columns: ["user_id","account_id"]
+isOneToOne: false
+      referencedRelation: "accounts"
+      referencedColumns: ["user_id","id"]
+    }
+                  ]
+                },"transactions": {
+                  Row: {
+                    "account_id": string,"amount_cents": number,"created_at": string,"description": string,"id": string,"occurred_on": string,"source_key": string | null,"transfer_group_id": string | null,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "account_id": string,"amount_cents": number,"created_at"?: string,"description": string,"id"?: string,"occurred_on": string,"source_key"?: string | null,"transfer_group_id"?: string | null,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "account_id"?: string,"amount_cents"?: number,"created_at"?: string,"description"?: string,"id"?: string,"occurred_on"?: string,"source_key"?: string | null,"transfer_group_id"?: string | null,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -165,7 +185,10 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "move_recurring_rule":
+            "import_transactions":
+{ Args: { "p_account_id": string,"p_amount_cents": (number)[],"p_balance_as_of"?: string,"p_balance_cents"?: number,"p_covers_from": string,"p_covers_to": string,"p_descriptions": (string)[],"p_occurred_on": (string)[],"p_source_keys": (string)[] }; Returns: number
+                           },
+"move_recurring_rule":
 { Args: { "p_account_id": string,"p_effective_from": string,"p_rule_id": string }; Returns: {
               "closed_rule_id": string,"successor_rule_id": string
             }[]

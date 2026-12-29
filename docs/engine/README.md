@@ -72,6 +72,7 @@ const data: RunwayData = {
       isVariable: false },
   ],
   transactions: [],
+  recordedSpans: [],                    // days a bank file has fully accounted for
   balanceHistory: [],                   // readings each account has since moved past
   monthlyDiscretionarySpend: 103_400,   // $1,034 a month
   safetyCushion: 60_000,                // $600
@@ -298,6 +299,12 @@ account's reading already includes the transfer and the other's does not, in
 which case the combined line legitimately moves. `domain/projection.test.ts` has
 that case worked out longhand. It is a fact about stale readings, not about
 transfers.
+
+**On days a bank file covers, the file replaces the forecast.** Inside a
+`recordedSpans` entry only that account's transactions move its line: recurring
+bills and daily spending are left out, because the file already has whatever
+really happened. `occurrences` still lists those bills; only the balance ignores
+them. See `docs/database/schema.md`, "What an import covers".
 
 **The verdict window and the chart window are different spans.** The dashboard
 draws from two weeks back and judges from tomorrow; the shortfall screen judges

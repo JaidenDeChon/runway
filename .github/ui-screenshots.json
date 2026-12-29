@@ -40,6 +40,18 @@
       ]
     },
     {
+      "name": "Import transactions",
+      "path": "/accounts",
+      "auth": true,
+      "full_page": false,
+      "viewports": ["phone"],
+      "actions": [
+        {
+          "click": "button:has-text('Import'):visible, [data-slot=card-title]:has-text('Everyday spending')"
+        }
+      ]
+    },
+    {
       "name": "Edit recurring item",
       "path": "/recurring-items",
       "auth": true,

@@ -54,9 +54,12 @@ export function formatMoney(minor: MinorUnits, options: { readonly cents?: boole
  *
  * Zero renders unsigned: a `+$0` reads as a gain that did not happen.
  */
-export function formatMoneySigned(minor: MinorUnits): string {
-  if (minor === 0) return formatMoney(0)
-  const magnitude = formatMoney(Math.abs(minor))
+export function formatMoneySigned(
+  minor: MinorUnits,
+  options: { readonly cents?: boolean } = {},
+): string {
+  if (minor === 0) return formatMoney(0, options)
+  const magnitude = formatMoney(Math.abs(minor), options)
   return minor > 0 ? `+${magnitude}` : `${MINUS}${magnitude}`
 }
 
@@ -66,9 +69,13 @@ export function formatMoneySigned(minor: MinorUnits): string {
  * The visual `+`/`−` is a glyph; without this a screen reader announces
  * "310 dollars" for a bill and an income identically.
  */
-export function describeMoneySigned(minor: MinorUnits, noun?: string): string {
+export function describeMoneySigned(
+  minor: MinorUnits,
+  noun?: string,
+  options: { readonly cents?: boolean } = {},
+): string {
   const direction = minor < 0 ? 'minus ' : minor > 0 ? 'plus ' : ''
-  const magnitude = WHOLE_DOLLARS.format(Math.abs(minor) / 100)
+  const magnitude = formatMoney(Math.abs(minor), options)
   return noun ? `${noun}, ${direction}${magnitude}` : `${direction}${magnitude}`
 }
 

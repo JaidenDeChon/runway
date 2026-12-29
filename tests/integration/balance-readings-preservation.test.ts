@@ -244,7 +244,6 @@ describe.skipIf(LOCAL_STACK === null)(
             isDiscretionarySource: false,
           },
         ],
-        recordedSpans: [],
         balanceHistory: [{ accountId: 'a', balance: 500_000, asOf: '2026-06-01' }],
       })
       const accountId = household.accountIds.get('a')
