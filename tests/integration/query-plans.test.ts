@@ -13,6 +13,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { asUserInRolledBackTx, LOCAL_STACK } from '../support/database'
 
 const HOUSEHOLDS = 20
+/** The most rows the API returns at once, which is what each read asks for. */
+const PAGE_ROWS = 1000
 const FIRST_HOUSEHOLD = '10000000-0000-4000-8000-000000000001'
 
 const FILL = `
@@ -56,24 +58,24 @@ const QUERIES = {
   'transactions the forecast needs': `
     select id, account_id, occurred_on, amount_cents, description, transfer_group_id
       from public.transactions where occurred_on >= '2026-05-17'
-     order by occurred_on desc, id limit 1000`,
+     order by occurred_on desc, id limit ${PAGE_ROWS}`,
   'transactions an import compares against': `
     select occurred_on, amount_cents, source_key from public.transactions
      where account_id = '10000000-0000-4000-8000-000000000001'
        and occurred_on between '2026-07-01' and '2026-07-31'
-     order by occurred_on, id limit 1000`,
+     order by occurred_on, id limit ${PAGE_ROWS}`,
   'past balance readings': `
     select account_id, balance_cents, as_of from public.balance_readings
-     order by as_of, id limit 1000`,
+     order by as_of, id limit ${PAGE_ROWS}`,
   'edited occurrences': `
     select rule_id, projected_date from public.occurrences
      where is_overridden and status = 'projected'
-     order by projected_date, id limit 1000`,
+     order by projected_date, id limit ${PAGE_ROWS}`,
   'recurring rules': `
     select id from public.recurring_rules order by anchor_date, id`,
   'imported days': `
     select account_id, covers_from, covers_to from public.transaction_imports
-     order by id limit 1000`,
+     order by id limit ${PAGE_ROWS}`,
 } as const
 
 /** Generous for a local index scan, and far below reading twenty households' rows. */

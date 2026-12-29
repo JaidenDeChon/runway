@@ -103,10 +103,12 @@ describe('projection performance at a scale nobody has yet', () => {
   // with the history. Now only finding the anchor and skipping old
   // transactions depends on it.
   it('costs about the same however much history there is', () => {
-    const [short, long] = [HISTORY_YEARS.short, HISTORY_YEARS.long].map((years) => {
+    const timeWithHistory = (years: number): number => {
       const household = createLargeHousehold(years * DAYS_PER_YEAR)
       return medianMillis(() => project(household, window))
-    }) as [number, number]
+    }
+    const short = timeWithHistory(HISTORY_YEARS.short)
+    const long = timeWithHistory(HISTORY_YEARS.long)
     expect(long / short).toBeLessThan(HISTORY_YEARS.long / HISTORY_YEARS.short)
   })
 })
