@@ -128,6 +128,19 @@ export function changesAnything(plan: ImportPlan, chosen: Statement): boolean {
   return chosen.transactions.length > 0 || chosen.balance !== null || plan.candidates.length === 0
 }
 
+const IMPORT_FAILURES = {
+  accountGone:
+    'That account is no longer there. Nothing was imported. Reload the page and try again.',
+  other: 'Nothing was imported. Check your connection and try again.',
+} as const
+
+/** What to say when `importTransactions` throws. Always that nothing was saved, because nothing was. */
+export function importFailureMessage(error: unknown): string {
+  return error instanceof Error && error.message === 'save-failed-gone'
+    ? IMPORT_FAILURES.accountGone
+    : IMPORT_FAILURES.other
+}
+
 /** `1 new transaction`, `12 new transactions`. */
 export function countOf(count: number, noun: string): string {
   return `${count.toLocaleString('en-US')} ${noun}${count === 1 ? '' : 's'}`

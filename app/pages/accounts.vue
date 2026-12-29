@@ -129,7 +129,7 @@ function openAdd(): void {
         </Button>
         <Button
           v-if="accounts.length > 0"
-          variant="ghost"
+          variant="outline"
           class="w-full"
           @click="importOpen = true"
         >

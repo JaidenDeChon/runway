@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /** The last step before anything is written: what will be added, and what won't. */
-import { computed, reactive, ref } from 'vue'
+import { computed, nextTick, reactive, ref, useTemplateRef } from 'vue'
+import MoneyText from '@/components/MoneyText.vue'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
-import { formatDateLong, formatMoney } from '@/lib/format'
+import { formatDateLong } from '@/lib/format'
 import {
   changesAnything,
   chosenStatement,
@@ -24,6 +25,7 @@ const ROWS_SHOWN_FIRST = 6
 
 const setBalance = ref(true)
 const showsAll = ref(false)
+const list = useTemplateRef<HTMLElement>('list')
 const addAnyway = reactive(new Set<string>())
 
 const withStatus = (status: ImportStatus) =>
@@ -50,6 +52,13 @@ const period = computed(() => {
     : `${formatDateLong(coversFrom)} to ${formatDateLong(coversTo)}`
 })
 
+/** The button goes with the short list, so focus moves to the long one. */
+async function showAll(): Promise<void> {
+  showsAll.value = true
+  await nextTick()
+  list.value?.focus({ preventScroll: true })
+}
+
 function toggle(sourceKey: string, isTicked: boolean): void {
   if (isTicked) addAnyway.add(sourceKey)
   else addAnyway.delete(sourceKey)
@@ -69,13 +78,18 @@ function toggle(sourceKey: string, isTicked: boolean): void {
     </div>
 
     <div v-if="fresh.length > 0" class="rounded-md border">
-      <ul class="flex flex-col divide-y">
+      <ul
+        ref="list"
+        tabindex="-1"
+        :aria-label="countOf(shown.length, 'new transaction')"
+        class="flex flex-col divide-y outline-none"
+      >
         <li v-for="transaction in shown" :key="transaction.sourceKey" class="px-3 py-2">
           <ImportTransactionRow :transaction="transaction" />
         </li>
       </ul>
       <div v-if="fresh.length > ROWS_SHOWN_FIRST && !showsAll" class="border-t p-1.5">
-        <Button type="button" variant="ghost" size="sm" class="w-full" @click="showsAll = true">
+        <Button type="button" variant="ghost" size="sm" class="w-full" @click="showAll">
           Show all {{ fresh.length.toLocaleString('en-US') }}
         </Button>
       </div>
@@ -118,13 +132,13 @@ function toggle(sourceKey: string, isTicked: boolean): void {
       />
       <Label for="import-set-balance" class="block leading-snug">
         Set {{ props.account.name }}'s balance to
-        <span class="font-mono tabular-nums">{{ formatMoney(props.plan.balance.amount, { cents: true }) }}</span>
+        <MoneyText :amount="props.plan.balance.amount" cents />
         as of {{ formatDateLong(props.plan.balance.asOf) }}
       </Label>
     </div>
     <p v-else class="text-xs text-muted-foreground">
       This file has no newer balance than the one you have, so {{ props.account.name }} stays at
-      {{ formatMoney(props.account.balance, { cents: true }) }} as of
+      <MoneyText :amount="props.account.balance" size="sm" cents /> as of
       {{ formatDateLong(props.account.balanceAsOf) }}.
     </p>
 

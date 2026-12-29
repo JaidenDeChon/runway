@@ -6,6 +6,7 @@ import {
   changesAnything,
   chosenStatement,
   countOf,
+  importFailureMessage,
   MAX_FILE_MEGABYTES,
   planImport,
   readBankFile,
@@ -145,6 +146,14 @@ describe('changesAnything', () => {
       }),
     ).toBe(true)
     expect(check({ transactions: [] })).toBe(true)
+  })
+})
+
+describe('importFailureMessage', () => {
+  it('says the account is gone only when that is what happened', () => {
+    expect(importFailureMessage(new Error('save-failed-gone'))).toMatch(/no longer there/)
+    expect(importFailureMessage(new Error('save-failed'))).toMatch(/connection/)
+    expect(importFailureMessage('anything else')).toMatch(/connection/)
   })
 })
 

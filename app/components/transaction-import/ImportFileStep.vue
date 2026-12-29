@@ -4,17 +4,11 @@ import { computed, ref, shallowRef } from 'vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { BANK_FILE_TYPES, type BankFile, readBankFile } from '@/lib/transaction-import'
 import type { Statement } from '~~/domain/import/statement'
 import { UnreadableStatement } from '~~/domain/import/statement'
 import type { Account } from '~~/domain/types'
+import ImportSelect from './ImportSelect.vue'
 
 const props = defineProps<{ accounts: readonly Account[]; busy: boolean }>()
 const accountId = defineModel<string>('accountId', { required: true })
@@ -26,19 +20,34 @@ const emit = defineEmits<{
 
 const file = shallowRef<BankFile | null>(null)
 const problem = ref<string | null>(null)
-const statementIndex = ref('0')
+const statementIndex = ref(0)
 
 const statements = computed(() => (file.value?.kind === 'ofx' ? file.value.statements : []))
 
+const accountOptions = computed(() =>
+  props.accounts.map(({ id, name }) => ({ value: id, label: name })),
+)
+const statementOptions = computed(() =>
+  statements.value.map(({ accountEnding }, index) => ({
+    value: index,
+    label: `Account ending ${accountEnding}`,
+  })),
+)
+
 async function onPick(event: Event): Promise<void> {
-  const picked = (event.target as HTMLInputElement).files?.[0]
+  const input = event.target as HTMLInputElement
+  const picked = input.files?.[0]
   file.value = null
   problem.value = null
-  statementIndex.value = '0'
+  statementIndex.value = 0
   if (!picked) return
+  // Another file can be picked while a large one is still being read.
+  const isStillPicked = (): boolean => input.files?.[0] === picked
   try {
-    file.value = readBankFile(new Uint8Array(await picked.arrayBuffer()))
+    const bytes = new Uint8Array(await picked.arrayBuffer())
+    if (isStillPicked()) file.value = readBankFile(bytes)
   } catch (err) {
+    if (!isStillPicked()) return
     problem.value =
       err instanceof UnreadableStatement
         ? err.message
@@ -48,25 +57,18 @@ async function onPick(event: Event): Promise<void> {
 
 function onContinue(): void {
   if (!file.value) return
-  emit('chosen', file.value, statements.value[Number(statementIndex.value)] ?? null)
+  emit('chosen', file.value, statements.value[statementIndex.value] ?? null)
 }
 </script>
 
 <template>
   <form class="flex flex-col gap-4" @submit.prevent="onContinue">
-    <div class="flex flex-col gap-2">
-      <Label for="import-account">Import into</Label>
-      <Select v-model="accountId">
-        <SelectTrigger id="import-account" class="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem v-for="account in props.accounts" :key="account.id" :value="account.id">
-            {{ account.name }}
-          </SelectItem>
-        </SelectContent>
-      </Select>
-    </div>
+    <ImportSelect
+      id="import-account"
+      v-model="accountId"
+      label="Import into"
+      :options="accountOptions"
+    />
 
     <div class="flex flex-col gap-2">
       <Label for="import-file">File from your bank</Label>
@@ -89,23 +91,13 @@ function onContinue(): void {
       </p>
     </div>
 
-    <div v-if="statements.length > 1" class="flex flex-col gap-2">
-      <Label for="import-statement">This file has several accounts</Label>
-      <Select v-model="statementIndex">
-        <SelectTrigger id="import-statement" class="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem
-            v-for="(statement, index) in statements"
-            :key="index"
-            :value="String(index)"
-          >
-            Account ending {{ statement.accountEnding }}
-          </SelectItem>
-        </SelectContent>
-      </Select>
-    </div>
+    <ImportSelect
+      v-if="statements.length > 1"
+      id="import-statement"
+      v-model="statementIndex"
+      label="This file has several accounts"
+      :options="statementOptions"
+    />
 
     <div class="flex justify-end gap-2 pt-1">
       <Button type="button" variant="outline" @click="emit('cancel')">Cancel</Button>
