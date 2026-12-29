@@ -62,9 +62,8 @@ export type StoredOccurrenceOverride = Omit<OccurrenceOverride, 'scope'> & {
   readonly scope: 'once'
 }
 
+/** Applies an override already known to be for this occurrence's item. */
 function applyOne(occurrence: Occurrence, override: OccurrenceOverride): Occurrence {
-  if (occurrence.itemId !== override.itemId) return occurrence
-
   if (override.scope === 'future') {
     if (compareDates(occurrence.projectedDate, override.date) < 0) return occurrence
     return { ...occurrence, amount: override.amount, isOverridden: true }
@@ -96,9 +95,14 @@ export function applyOverrides(
   occurrences: readonly Occurrence[],
   overrides: readonly OccurrenceOverride[],
 ): Occurrence[] {
-  if (overrides.length === 0) return [...occurrences]
+  const byItem = new Map<string, OccurrenceOverride[]>()
+  for (const override of overrides) {
+    const existing = byItem.get(override.itemId)
+    if (existing) existing.push(override)
+    else byItem.set(override.itemId, [override])
+  }
   return occurrences.map((occurrence) =>
-    overrides.reduce((current, override) => applyOne(current, override), occurrence),
+    (byItem.get(occurrence.itemId) ?? []).reduce(applyOne, occurrence),
   )
 }
 

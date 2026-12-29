@@ -249,23 +249,26 @@ function recordedDays(data: RunwayData): (accountId: string, date: IsoDate) => b
 }
 
 /**
- * Per-account, per-day balance deltas: transactions, plus the recurring
- * occurrences and the flat discretionary drain on every day a statement hasn't
- * already recorded.
+ * Per-account balance deltas, one per day of `days`: transactions, plus the
+ * recurring occurrences and the flat discretionary drain on every day a
+ * statement hasn't already recorded.
  */
 function buildDeltas(
   data: RunwayData,
   accounts: readonly Account[],
   days: readonly IsoDate[],
   occurrences: readonly Occurrence[],
-): Map<string, Map<IsoDate, MinorUnits>> {
-  const deltas = new Map<string, Map<IsoDate, MinorUnits>>()
-  for (const account of accounts) deltas.set(account.id, new Map())
+): Map<string, MinorUnits[]> {
+  const deltas = new Map(
+    accounts.map((account) => [account.id, new Array<MinorUnits>(days.length).fill(0)]),
+  )
+  const dayIndex = new Map(days.map((date, index) => [date, index]))
 
+  // Anything on another account or outside `days` moves nothing here.
   const add = (accountId: string, date: IsoDate, amount: MinorUnits): void => {
-    const perAccount = deltas.get(accountId)
-    if (!perAccount) return
-    perAccount.set(date, (perAccount.get(date) ?? 0) + amount)
+    const perDay = deltas.get(accountId)
+    const index = dayIndex.get(date)
+    if (perDay && index !== undefined) perDay[index] = (perDay[index] ?? 0) + amount
   }
 
   const isRecorded = recordedDays(data)
@@ -293,25 +296,31 @@ function buildDeltas(
 }
 
 /**
- * Every reading that anchors `account`'s balance, oldest first: its history
- * from `data.balanceHistory`, followed by its current `balance`/`balanceAsOf`.
+ * Every reading that anchors `account`'s balance from `windowStart` on, oldest
+ * first: its history from `data.balanceHistory`, followed by its current
+ * `balance`/`balanceAsOf`.
+ *
+ * Starts at the last reading taken at or before `windowStart`. That one
+ * already contains everything before it, so an older reading can't move a
+ * visible day, and leaving them out is what keeps a forecast's cost from
+ * growing with every year of history (docs/engine/README.md, "Performance").
  *
  * Kept to one entry per account per day — a day can only have one true
  * balance — so a history row sharing `account`'s current `balanceAsOf` is
  * dropped in favour of the current reading, which is always the freshest
  * write for that day.
  */
-function readingsFor(data: RunwayData, account: Account): BalanceSnapshot[] {
-  const earlier = data.balanceHistory
+function readingsFor(data: RunwayData, account: Account, windowStart: IsoDate): BalanceSnapshot[] {
+  const readings = data.balanceHistory
     .filter(
       (reading) =>
         reading.accountId === account.id && compareDates(reading.asOf, account.balanceAsOf) < 0,
     )
     .sort((a, b) => compareDates(a.asOf, b.asOf))
-  return [
-    ...earlier,
-    { accountId: account.id, balance: account.balance, asOf: account.balanceAsOf },
-  ]
+  readings.push({ accountId: account.id, balance: account.balance, asOf: account.balanceAsOf })
+
+  const anchor = readings.findLastIndex(({ asOf }) => compareDates(asOf, windowStart) <= 0)
+  return readings.slice(Math.max(0, anchor))
 }
 
 /**
@@ -345,67 +354,42 @@ export function transactionsNeededFrom(
 }
 
 /**
- * Lays one reading's forward projection onto `balances`, in place.
- *
- * `backfill` also walks backward from the reading — subtracting each day's
- * delta rather than adding it — to cover any part of `days` that precedes it.
- * Only the oldest reading in a chain is ever given `backfill: true`; every
- * later one must leave what an earlier reading already said about a day
- * before it untouched, which is exactly what makes a new reading move the
- * chart from its own day forward and nowhere earlier.
- */
-function applyReading(
-  balances: MinorUnits[],
-  reading: { readonly balance: MinorUnits; readonly asOf: IsoDate },
-  days: readonly IsoDate[],
-  deltas: Map<IsoDate, MinorUnits>,
-  backfill: boolean,
-): void {
-  const foundIndex = days.findIndex((date) => compareDates(date, reading.asOf) >= 0)
-  // A later reading dated entirely after every visible day has nothing to
-  // overwrite yet — the window simply has not reached it. Only the oldest
-  // reading (`backfill: true`) falls back to the last day instead, which is
-  // what lets a single, future-dated reading still back-fill a window that
-  // does not yet reach it — the original, single-anchor behaviour.
-  if (foundIndex === -1 && !backfill) return
-  const anchorIndex = foundIndex === -1 ? days.length - 1 : foundIndex
-  balances[anchorIndex] = reading.balance
-
-  for (let i = anchorIndex + 1; i < days.length; i++) {
-    balances[i] = (balances[i - 1] ?? 0) + (deltas.get(days[i] as IsoDate) ?? 0)
-  }
-  if (backfill) {
-    for (let i = anchorIndex - 1; i >= 0; i--) {
-      balances[i] = (balances[i + 1] ?? 0) - (deltas.get(days[i + 1] as IsoDate) ?? 0)
-    }
-  }
-}
-
-/**
  * Integrates one account's deltas outward from its chain of readings.
  *
  * Each stored balance is true *on* its own `asOf` and already includes that
- * day's activity. The oldest reading in `readings` is integrated both ways —
- * forward, and backward to cover whatever part of `days` precedes it — the
- * same single-anchor walk this function always did. Every later reading only
- * overwrites forward from its own day, layered on top in ascending order, so
- * a new reading can never rewrite what an earlier one already produced for a
- * day before it. With exactly one reading — still the common case — this is
- * byte-for-byte the original single-anchor walk.
+ * day's activity. The oldest reading is integrated both ways: forward, and
+ * backward (subtracting each day's delta rather than adding it) to cover any
+ * part of `days` that precedes it. Every later reading replaces the running
+ * balance on its own day and the walk carries on from there, so a new reading
+ * moves the chart from its own day forward and never rewrites what an earlier
+ * one already said about a day before it.
+ *
+ * A reading dated after the last visible day has nothing to replace yet, except
+ * the oldest: that falls back to the last day, which is what lets a single
+ * future-dated reading still back-fill a window that doesn't reach it.
  */
 function integrate(
   readings: readonly BalanceSnapshot[],
   days: readonly IsoDate[],
-  deltas: Map<IsoDate, MinorUnits>,
+  deltas: readonly MinorUnits[],
 ): MinorUnits[] {
   const balances = new Array<MinorUnits>(days.length).fill(0)
-  if (days.length === 0 || readings.length === 0) return balances
+  const [firstDay] = days
+  const [oldest, ...later] = readings
+  if (firstDay === undefined || !oldest) return balances
 
-  applyReading(balances, readings[0] as BalanceSnapshot, days, deltas, true)
-  for (let i = 1; i < readings.length; i++) {
-    applyReading(balances, readings[i] as BalanceSnapshot, days, deltas, false)
+  const anchorIndex = Math.min(daysBetween(firstDay, oldest.asOf), days.length - 1)
+  const corrections = new Map(
+    later.map(({ asOf, balance }) => [daysBetween(firstDay, asOf), balance]),
+  )
+
+  balances[anchorIndex] = oldest.balance
+  for (let i = anchorIndex + 1; i < days.length; i++) {
+    balances[i] = corrections.get(i) ?? (balances[i - 1] ?? 0) + (deltas[i] ?? 0)
   }
-
+  for (let i = anchorIndex - 1; i >= 0; i--) {
+    balances[i] = (balances[i + 1] ?? 0) - (deltas[i + 1] ?? 0)
+  }
   return balances
 }
 
@@ -419,16 +403,15 @@ function integrate(
 export function project(data: RunwayData, window: ProjectionWindow): Projection {
   const accounts = accountsFor(data, window.accountIds)
   const readingsByAccount = new Map(
-    accounts.map((account) => [account.id, readingsFor(data, account)]),
+    accounts.map((account) => [account.id, readingsFor(data, account, window.start)]),
   )
   const earliestAsOf = accounts.reduce<IsoDate>((earliest, account) => {
     const oldest = readingsByAccount.get(account.id)?.[0]?.asOf ?? account.balanceAsOf
     return minDate(earliest, oldest)
   }, window.start)
-  // Integration must begin at the earlier of the window and every as-of
-  // reading (the oldest one on file, once history is involved), otherwise an
-  // account whose reading predates the window would be anchored at the wrong
-  // day and the whole series would be offset.
+  // Integration must begin at the earlier of the window and every account's
+  // anchoring reading, otherwise an account whose reading predates the window
+  // would be anchored at the wrong day and the whole series would be offset.
   const seriesDays = eachDay(minDate(window.start, earliestAsOf), window.end)
   const occurrences = occurrencesIn(data, {
     start: seriesDays[0] ?? window.start,
@@ -462,7 +445,7 @@ export function project(data: RunwayData, window: ProjectionWindow): Projection 
   const combinedBalances = new Array<MinorUnits>(days.length).fill(0)
   const byAccount: AccountSeries[] = accounts.map((account) => {
     const readings = readingsByAccount.get(account.id) ?? []
-    const balances = integrate(readings, seriesDays, deltas.get(account.id) ?? new Map())
+    const balances = integrate(readings, seriesDays, deltas.get(account.id) ?? [])
     const points: DayPoint[] = []
     let lowest: LowestPoint | null = null
     for (let i = 0; i < days.length; i++) {

@@ -17,8 +17,10 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import { addDays } from '../../domain/dates'
+import { createLargeHousehold, LARGE_HOUSEHOLD_TODAY } from '../../domain/fixtures/large-household'
 import { GOLDEN_SCENARIOS } from '../../domain/fixtures/scenarios'
-import { project } from '../../domain/projection'
+import { project, shortfallOutlook } from '../../domain/projection'
 
 /** Median of `runs` timed calls, after a warm-up the JIT gets to keep. */
 function medianMillis(run: () => unknown, runs = 100): number {
@@ -46,6 +48,12 @@ const BUDGET_MS = 5
 /** Two years of the same portfolio, to catch a walk that stopped being linear. */
 const LONG_BUDGET_MS = 20
 
+/** Ten accounts, fifty rules: twice the accounts and many times the rules, so more room. */
+const LARGE_BUDGET_MS = 25
+
+const HISTORY_YEARS = { short: 1, long: 4 } as const
+const DAYS_PER_YEAR = 365
+
 describe('projection performance', () => {
   it('has the benchmark scenario it claims to measure', () => {
     expect(ninetyDays.data.accounts).toHaveLength(5)
@@ -67,5 +75,38 @@ describe('projection performance', () => {
     // quadratic one would be nearer 60x, so the ceiling here separates the two
     // without being sensitive to how fast the machine is.
     expect(long / short).toBeLessThan(20)
+  })
+})
+
+describe('projection performance at a scale nobody has yet', () => {
+  const window = {
+    start: addDays(LARGE_HOUSEHOLD_TODAY, -14),
+    end: addDays(LARGE_HOUSEHOLD_TODAY, 90),
+  }
+  const large = createLargeHousehold()
+
+  it('measures the household issue #21 describes', () => {
+    expect(large.accounts).toHaveLength(10)
+    expect(large.recurringItems).toHaveLength(50)
+    expect(large.balanceHistory.length).toBeGreaterThan(1_000)
+    expect(large.transactions.length).toBeGreaterThan(10_000)
+  })
+
+  it(`answers each screen within ${LARGE_BUDGET_MS}ms`, () => {
+    expect(medianMillis(() => project(large, window))).toBeLessThan(LARGE_BUDGET_MS)
+    expect(
+      medianMillis(() => shortfallOutlook(large, { today: LARGE_HOUSEHOLD_TODAY, cushion: 0 })),
+    ).toBeLessThan(LARGE_BUDGET_MS)
+  })
+
+  // Walking every past reading to the end of the window made this ratio grow
+  // with the history. Now only finding the anchor and skipping old
+  // transactions depends on it.
+  it('costs about the same however much history there is', () => {
+    const [short, long] = [HISTORY_YEARS.short, HISTORY_YEARS.long].map((years) => {
+      const household = createLargeHousehold(years * DAYS_PER_YEAR)
+      return medianMillis(() => project(household, window))
+    }) as [number, number]
+    expect(long / short).toBeLessThan(HISTORY_YEARS.long / HISTORY_YEARS.short)
   })
 })

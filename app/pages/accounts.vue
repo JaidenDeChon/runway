@@ -5,7 +5,6 @@ import AccountEditor from '@/components/accounts/AccountEditor.vue'
 import AccountRow from '@/components/accounts/AccountRow.vue'
 import DiscretionarySpendCard from '@/components/accounts/DiscretionarySpendCard.vue'
 import SafetyCushionCard from '@/components/accounts/SafetyCushionCard.vue'
-import ImportTransactions from '@/components/transaction-import/ImportTransactions.vue'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -49,7 +48,19 @@ const showSkeleton = computed(
   () => isLoading.value && accounts.value.length === 0 && archived.value.length === 0,
 )
 
+// Fetched the first time it is asked for: reading bank files is a tenth of this
+// page's own code, and most visits never import anything.
+const ImportTransactions = defineAsyncComponent(
+  () => import('@/components/transaction-import/ImportTransactions.vue'),
+)
+const importRequested = ref(false)
 const importOpen = ref(false)
+
+function openImport(): void {
+  importRequested.value = true
+  importOpen.value = true
+}
+
 const editorOpen = ref(false)
 const editing = ref<Account | null>(null)
 
@@ -74,7 +85,7 @@ function openAdd(): void {
           v-if="accounts.length > 0"
           variant="outline"
           aria-label="Import transactions"
-          @click="importOpen = true"
+          @click="openImport"
         >
           <FileUp aria-hidden="true" class="size-4" />
           Import
@@ -131,7 +142,7 @@ function openAdd(): void {
           v-if="accounts.length > 0"
           variant="ghost"
           class="w-full"
-          @click="importOpen = true"
+          @click="openImport"
         >
           <FileUp aria-hidden="true" class="size-4" />
           Import transactions
@@ -183,7 +194,7 @@ function openAdd(): void {
       </div>
     </Card>
 
-    <ImportTransactions v-model:open="importOpen" />
+    <ImportTransactions v-if="importRequested" v-model:open="importOpen" />
     <AccountEditor v-model:open="editorOpen" :account="editing" />
   </AppPage>
 </template>
