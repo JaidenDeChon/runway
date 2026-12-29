@@ -11,7 +11,13 @@ import ResponsiveEditor from '@/components/ResponsiveEditor.vue'
 import { Button } from '@/components/ui/button'
 import { useRunwayData } from '@/composables/useRunwayData'
 import { useToday } from '@/composables/useToday'
-import { type BankFile, countOf, type ImportPlan, planImport } from '@/lib/transaction-import'
+import {
+  type BankFile,
+  countOf,
+  type ImportPlan,
+  importFailureMessage,
+  planImport,
+} from '@/lib/transaction-import'
 import type { Statement } from '~~/domain/import/statement'
 import ImportColumnsStep from './ImportColumnsStep.vue'
 import ImportFileStep from './ImportFileStep.vue'
@@ -35,6 +41,8 @@ const errorMessage = ref<string | null>(null)
 const body = useTemplateRef<HTMLElement>('body')
 
 const account = computed(() => accounts.value.find(({ id }) => id === accountId.value) ?? null)
+
+const RESULT_ID = 'import-result'
 
 const TITLES: Record<Step, string> = {
   file: 'Import transactions',
@@ -99,10 +107,7 @@ async function onImport(statement: Statement): Promise<void> {
     addedCount.value = await importTransactions(accountId.value, statement)
     await goTo('done')
   } catch (err) {
-    errorMessage.value =
-      err instanceof Error && err.message === 'save-failed-gone'
-        ? 'That account is no longer there. Nothing was imported. Reload the page and try again.'
-        : 'Nothing was imported. Check your connection and try again.'
+    errorMessage.value = importFailureMessage(err)
   } finally {
     busy.value = false
   }
@@ -115,7 +120,16 @@ async function onImport(statement: Statement): Promise<void> {
     :title="TITLES[step]"
     @update:open="(value) => emit('update:open', value)"
   >
-    <div ref="body" tabindex="-1" class="flex min-w-0 flex-col gap-4 outline-none">
+    <!-- Named and described so that focus landing here reads out the new step,
+         and on the last one the result. -->
+    <div
+      ref="body"
+      role="group"
+      tabindex="-1"
+      :aria-label="TITLES[step]"
+      :aria-describedby="step === 'done' ? RESULT_ID : undefined"
+      class="flex min-w-0 flex-col gap-4 outline-none"
+    >
       <ImportFileStep
         v-if="step === 'file'"
         v-model:account-id="accountId"
@@ -140,7 +154,7 @@ async function onImport(statement: Statement): Promise<void> {
         @import="onImport"
       />
       <template v-else-if="step === 'done'">
-        <p class="text-sm">
+        <p :id="RESULT_ID" class="text-sm">
           Added {{ countOf(addedCount, 'transaction') }} to {{ account?.name }}. Your forecast
           already uses {{ addedCount === 1 ? 'it' : 'them' }}.
         </p>

@@ -129,7 +129,7 @@ for it is undecided (see Open questions).
   decision (see Open questions).
 - **Cancel / ✕ / scrim click** — all close the editor and discard the form.
 - **Import transactions** (issue #22; not in the design) — an outline button beside Add account on
-  desktop, a ghost button under it on mobile, absent until there is an account. Opens the same
+  desktop and under it on mobile, absent until there is an account. Opens the same
   sheet or dialog as the editor, with four steps: choose the account and file, match a CSV's
   columns (skipped for OFX and QFX), check what will be added, done. Nothing is written before the
   third step's **Import**.
