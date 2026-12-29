@@ -119,27 +119,21 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
-                },"transfers": {
+                },"transactions": {
                   Row: {
-                    "amount_cents": number,"created_at": string,"from_account_id": string,"id": string,"occurs_on": string,"to_account_id": string,"updated_at": string,"user_id": string
+                    "account_id": string,"amount_cents": number,"created_at": string,"description": string,"id": string,"occurred_on": string,"transfer_group_id": string | null,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount_cents": number,"created_at"?: string,"from_account_id": string,"id"?: string,"occurs_on": string,"to_account_id": string,"updated_at"?: string,"user_id": string
+                    "account_id": string,"amount_cents": number,"created_at"?: string,"description": string,"id"?: string,"occurred_on": string,"transfer_group_id"?: string | null,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "amount_cents"?: number,"created_at"?: string,"from_account_id"?: string,"id"?: string,"occurs_on"?: string,"to_account_id"?: string,"updated_at"?: string,"user_id"?: string
+                    "account_id"?: string,"amount_cents"?: number,"created_at"?: string,"description"?: string,"id"?: string,"occurred_on"?: string,"transfer_group_id"?: string | null,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
-      foreignKeyName: "transfers_from_account_fk"
-      columns: ["user_id","from_account_id"]
-isOneToOne: false
-      referencedRelation: "accounts"
-      referencedColumns: ["user_id","id"]
-    },{
-      foreignKeyName: "transfers_to_account_fk"
-      columns: ["user_id","to_account_id"]
+      foreignKeyName: "transactions_account_fk"
+      columns: ["user_id","account_id"]
 isOneToOne: false
       referencedRelation: "accounts"
       referencedColumns: ["user_id","id"]
@@ -171,7 +165,12 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "override_occurrence":
+            "move_recurring_rule":
+{ Args: { "p_account_id": string,"p_effective_from": string,"p_rule_id": string }; Returns: {
+              "closed_rule_id": string,"successor_rule_id": string
+            }[]
+                           },
+"override_occurrence":
 { Args: { "p_actual_amount_cents": number,"p_actual_date": string,"p_projected_amount_cents": number,"p_projected_date": string,"p_rule_id": string }; Returns: {
               "account_id": string,
 "actual_amount_cents": number | null,

@@ -1,0 +1,67 @@
+name: Local Supabase stack
+description: >-
+  Installs the pinned Supabase CLI and starts the local stack: every migration
+  applied to an empty database, then the seed. Can also point the app at it.
+
+inputs:
+  configure-app:
+    description: "'true' also exports NUXT_PUBLIC_SUPABASE_URL and NUXT_PUBLIC_SUPABASE_ANON_KEY for later steps."
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    # Pinned to the version docs/database/local-development.md names. `supabase
+    # gen types` output varies between CLI versions, and CI's types check
+    # compares against a file generated on a developer's machine — so when the
+    # documented local version moves, move this with it.
+    - uses: supabase/setup-cli@v3
+      with:
+        version: 2.122.0
+
+    # The excluded containers are the ones nothing under test touches. What
+    # stays is what the suites actually speak to: postgres, kong (the API URL),
+    # gotrue (signInWithPassword) and postgrest. Dropping the rest is minutes
+    # of image pulls per run.
+    #
+    # `supabase start` ends with a banner listing the stack's publishable and
+    # secret keys. They are ephemeral local-stack credentials, worth nothing off
+    # the runner — but issue #5 requires that CI logs contain no tokens, and "it
+    # is only a local key" is how that requirement erodes. The banner is
+    # captured rather than printed; on failure it is echoed back with any
+    # key-shaped string redacted, so a stack that will not come up is still
+    # diagnosable.
+    - name: Start the local Supabase stack
+      shell: bash
+      run: |
+        set -o pipefail
+        log="$RUNNER_TEMP/supabase-start.log"
+        if ! supabase start \
+          -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,mailpit,storage-api,realtime \
+          > "$log" 2>&1; then
+          sed -E \
+            -e 's/sb_(publishable|secret)_[A-Za-z0-9_-]+/<redacted>/g' \
+            -e 's/eyJ[A-Za-z0-9._-]{10,}/<redacted>/g' \
+            -e 's#postgresql://[^[:space:]]+#<redacted>#g' \
+            "$log"
+          exit 1
+        fi
+        echo 'Local Supabase stack is up.'
+
+    # Every route is behind sign-in, so the app needs the stack's URL and
+    # publishable key to render anything. They are read from `supabase status`
+    # and written straight into $GITHUB_ENV without being echoed; `add-mask`
+    # covers a later step printing one by accident.
+    - name: Point the app at the local stack
+      if: inputs.configure-app == 'true'
+      shell: bash
+      run: |
+        set -o pipefail
+        eval "$(supabase status -o env | sed -E 's/^/export /')"
+        key="${ANON_KEY:-$PUBLISHABLE_KEY}"
+        echo "::add-mask::$key"
+        {
+          echo "NUXT_PUBLIC_SUPABASE_URL=${API_URL}"
+          echo "NUXT_PUBLIC_SUPABASE_ANON_KEY=$key"
+        } >> "$GITHUB_ENV"
+        echo 'The app is pointed at the local stack.'

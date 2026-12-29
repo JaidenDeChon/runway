@@ -18,7 +18,7 @@
 --
 -- These passwords are local-only fixtures with no value outside this machine.
 --
--- Issue #3 added accounts / recurring_rules / occurrences / transfers /
+-- Issue #3 added accounts / recurring_rules / occurrences / transactions /
 -- user_settings rows at the bottom of this file, owned by these same ids.
 -- User A mirrors domain/seed.ts's Checking/Savings scenario, including the
 -- Rent rule split (an August rule that ends, a September rule that starts) so
@@ -27,7 +27,7 @@
 -- to probe. User C is the **short household** — the one that runs out of money
 -- — mirroring domain/seed.ts's `createShortSeedData()` the way A mirrors
 -- `createSeedData()`. User D (issue #7) is the **empty household**: a
--- defaults-only user_settings row and no accounts, no rules, no transfers —
+-- defaults-only user_settings row and no accounts, no rules, no transactions —
 -- the E2E suite's write target for account creation, so those tests never
 -- accumulate rows against A, B or C. See docs/database/schema.md for the full
 -- shape.
@@ -124,7 +124,7 @@ insert into public.rls_fixture_items (user_id, label) values
 
 -- ── issue #3: core domain schema ────────────────────────────────────────────
 -- Ids are pinned v4-shaped UUID constants, grouped by table prefix
--- (10000000.. accounts, 20000000.. rules, 30000000.. transfers) with the
+-- (10000000.. accounts, 20000000.. rules, 30000000.. transfer groups) with the
 -- seeded user's id as the trailing hex digit, so the file stays
 -- self-referencing and readable.
 
@@ -411,23 +411,34 @@ where r.id = o.rule_id
   and r.name = 'Streaming'
   and o.projected_date = '2026-10-08';
 
--- transfers
-insert into public.transfers (id, user_id, from_account_id, to_account_id, amount_cents, occurs_on) values
-  ('30000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-00000000000a',
-   '10000000-0000-4000-8000-00000000000a', '10000000-0000-4000-8001-00000000000a',
-   40000, '2026-08-01'),
-  ('30000000-0000-4000-8001-00000000000a', '00000000-0000-4000-8000-00000000000a',
-   '10000000-0000-4000-8001-00000000000a', '10000000-0000-4000-8000-00000000000a',
-   15000, '2026-07-18'),
-  ('30000000-0000-4000-8000-00000000000b', '00000000-0000-4000-8000-00000000000b',
-   '10000000-0000-4000-8000-00000000000b', '10000000-0000-4000-8001-00000000000b',
-   7500, '2026-08-05'),
-  -- User C's one transfer, dated before both balance readings and therefore
-  -- already inside them: savings raided to cover the month, which is what a
-  -- short household's transfers look like.
-  ('30000000-0000-4000-8000-00000000000c', '00000000-0000-4000-8000-00000000000c',
-   '10000000-0000-4000-8001-00000000000c', '10000000-0000-4000-8000-00000000000c',
-   7500, '2026-08-05');
+-- transactions — every one a transfer: two rows sharing a transfer_group_id
+-- (30000000..), one out and one in. See docs/database/schema.md, "Two
+-- transactions, not a transfer".
+insert into public.transactions
+       (user_id, account_id, occurred_on, amount_cents, description, transfer_group_id)
+select t.user_id::uuid, leg.account_id::uuid, t.occurred_on::date, leg.amount_cents,
+       'Transfer', t.group_id::uuid
+  from (values
+    ('00000000-0000-4000-8000-00000000000a', '30000000-0000-4000-8000-00000000000a',
+     '10000000-0000-4000-8000-00000000000a', '10000000-0000-4000-8001-00000000000a',
+     40000, '2026-08-01'),
+    ('00000000-0000-4000-8000-00000000000a', '30000000-0000-4000-8001-00000000000a',
+     '10000000-0000-4000-8001-00000000000a', '10000000-0000-4000-8000-00000000000a',
+     15000, '2026-07-18'),
+    ('00000000-0000-4000-8000-00000000000b', '30000000-0000-4000-8000-00000000000b',
+     '10000000-0000-4000-8000-00000000000b', '10000000-0000-4000-8001-00000000000b',
+     7500, '2026-08-05'),
+    -- User C's one transfer, dated before both balance readings and therefore
+    -- already inside them: savings raided to cover the month, which is what a
+    -- short household's transfers look like.
+    ('00000000-0000-4000-8000-00000000000c', '30000000-0000-4000-8000-00000000000c',
+     '10000000-0000-4000-8001-00000000000c', '10000000-0000-4000-8000-00000000000c',
+     7500, '2026-08-05')
+  ) as t (user_id, group_id, from_account_id, to_account_id, amount_cents, occurred_on)
+  cross join lateral (values
+    (t.from_account_id, -t.amount_cents),
+    (t.to_account_id, t.amount_cents)
+  ) as leg (account_id, amount_cents);
 
 -- dashboard_hidden_accounts (issue #12) — B Savings hidden from B's chart
 -- legend. Sits on user B, not A or C: A and C mirror domain/seed.ts and back

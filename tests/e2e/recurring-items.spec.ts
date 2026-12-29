@@ -433,3 +433,93 @@ test.describe('day sets and a start date (issue #61)', () => {
     )
   })
 })
+
+test.describe('moving an item to another account (issue #69)', () => {
+  test('future occurrences move to the new account and the past stays where it was', async ({
+    emptyHouseholdPage: page,
+  }) => {
+    await createAccount(page, 'E2E Move From', '1000')
+    await createAccount(page, 'E2E Move To', '1000')
+
+    // A week back on a two-week cycle: one occurrence behind today, the next a
+    // week ahead, and none left on the old account once the item moves.
+    const anchor = isoDaysFromToday(-7)
+    const nextDate = isoDaysFromToday(7)
+    await gotoHydrated(page, '/recurring-items')
+    const dialog = page.getByRole('dialog')
+    await clickUntil(page.getByRole('button', { name: 'Add recurring item' }), dialog)
+    await page.locator('#recurring-name').fill('E2E Mover')
+    await page.locator('#recurring-amount').fill('50')
+    await pickCadence(dialog, page, 'Biweekly')
+    await page.locator('#recurring-next-occurrence').fill(anchor)
+    const live = page.getByRole('button', { name: 'Edit E2E Mover', exact: true })
+    await clickUntil(dialog.getByRole('button', { name: 'Add recurring item' }), live)
+
+    await clickUntil(live, dialog)
+    const moveButton = dialog.getByRole('button', { name: 'Move to another account' })
+
+    // Unsaved edits block the move, and say so, rather than being dropped by it.
+    await dialog.locator('#recurring-name').fill('E2E Mover renamed')
+    await expect(moveButton).toBeDisabled()
+    await expect(dialog.getByText('Save your changes before moving this item.')).toBeVisible()
+    await dialog.locator('#recurring-name').fill('E2E Mover')
+    await expect(moveButton).toBeEnabled()
+
+    await moveButton.click()
+    await expect(dialog.getByRole('heading', { name: 'Move E2E Mover' })).toBeVisible()
+    // Focus follows the step instead of falling back to the page.
+    const account = dialog.locator('#recurring-move-account')
+    await expect(account).toBeFocused()
+    await expect(account).toContainText('E2E Move To')
+
+    // A date before today would rewrite the past.
+    const from = dialog.locator('#recurring-move-from')
+    const submit = dialog.getByRole('button', { name: 'Move item' })
+    await from.fill(isoDaysFromToday(-1))
+    await expect(dialog.getByText("The move can't start before today.")).toBeVisible()
+    await expect(submit).toBeDisabled()
+
+    // Mid-cycle: not an occurrence, so the biweekly phase has to survive it.
+    await from.fill(isoDaysFromToday(3))
+    await expect(
+      dialog.getByText(`${shortDate(nextDate)} will be the first one on E2E Move To.`, {
+        exact: false,
+      }),
+    ).toBeVisible()
+    await submit.click()
+    await expect(dialog).toHaveCount(0)
+
+    /** One live row on the new account, one ended row on the old. */
+    async function expectMoved(): Promise<void> {
+      await expect(live.getByText('E2E Move To', { exact: false })).toBeVisible()
+      await expect(live.getByText(`next ${shortDate(nextDate)}`, { exact: false })).toBeVisible()
+      await expect(
+        page
+          .getByRole('button', { name: 'Edit E2E Mover, ended' })
+          .getByText('E2E Move From', { exact: false }),
+      ).toBeVisible()
+    }
+    await expectMoved()
+    await gotoHydrated(page, '/recurring-items')
+    await expectMoved()
+  })
+
+  test('an item with nowhere to go says why it cannot be moved', async ({
+    emptyHouseholdPage: page,
+  }) => {
+    await createAccount(page, 'E2E Only Account', '1000')
+    await gotoHydrated(page, '/recurring-items')
+    const dialog = page.getByRole('dialog')
+    await clickUntil(page.getByRole('button', { name: 'Add recurring item' }), dialog)
+    await page.locator('#recurring-name').fill('E2E Stays Put')
+    await page.locator('#recurring-amount').fill('50')
+    const row = page.getByRole('button', { name: 'Edit E2E Stays Put' })
+    await clickUntil(dialog.getByRole('button', { name: 'Add recurring item' }), row)
+
+    await clickUntil(row, dialog)
+    await expect(dialog.getByRole('button', { name: 'Move to another account' })).toBeDisabled()
+    await expect(
+      dialog.getByText('Add another account to be able to move this item.'),
+    ).toBeVisible()
+  })
+})

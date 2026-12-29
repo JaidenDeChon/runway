@@ -20,14 +20,19 @@
  *   these controls a semi-monthly paycheck (the 1st and the 15th) could not
  *   be built at all. They reuse the installed ToggleGroup, Checkbox and date
  *   Input, and starts-on copies ends-on's checkbox-and-date idiom.
+ * - **Moving to another account is a step, not a field** (issue #69). The
+ *   Account control stays read-only on an existing item, because a move is a
+ *   rule split with a date of its own; `RecurringItemMove` asks for both.
  *
  * Every write is async and can fail — a dropped connection, an expired
  * session — so `saving`/`deleting` disable the buttons and a failure renders
  * inline rather than closing the editor out from under whatever the user typed.
  */
-import { computed, reactive, ref, watch } from 'vue'
+import { ArrowRightLeft } from '@lucide/vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import MoneyInput from '@/components/MoneyInput.vue'
 import ResponsiveEditor from '@/components/ResponsiveEditor.vue'
+import RecurringItemMove from '@/components/recurring-items/RecurringItemMove.vue'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -50,14 +55,17 @@ import {
   dateProblem,
   daySetHint,
   daySetKind,
+  isRecurringItemFormDirty,
   isRecurringItemFormValid,
   type RecurringItemForm,
   seedRecurringItemForm,
   toDayNumbers,
   WEEKDAY_OPTIONS,
 } from '@/lib/recurring-item-form'
+import { MOVE_IDS, moveDestinations } from '@/lib/recurring-item-move'
 import { SEGMENTED_SEGMENT, SEGMENTED_TRACK } from '@/lib/segmented-control'
 import { cn } from '@/lib/utils'
+import { nextOccurrenceOnOrAfter } from '~~/domain/cadence'
 import type { IsoDate } from '~~/domain/dates'
 import type { Cadence, RecurringItem, RecurringKind } from '~~/domain/types'
 import { CADENCES } from '~~/domain/types'
@@ -85,19 +93,26 @@ const form = reactive<RecurringItemForm>(
 // The date the field was seeded with, so the draft can tell "left untouched"
 // apart from "re-typed the same date". See `buildRecurringItemDraft`.
 const seededNextOccurrence = ref<IsoDate | null>(null)
+// The form as it opened, so a move can tell whether it would drop typed edits.
+const seededForm = ref<RecurringItemForm | null>(null)
+
+const moving = ref(false)
 
 watch(
   () => [props.open, props.item] as const,
   ([open, item]) => {
     if (!open) return
     confirmingDelete.value = false
+    moving.value = false
     errorMessage.value = null
     const seeded = seedRecurringItemForm(item, {
       today: today.value,
       firstAccountId: accounts.value[0]?.id ?? '',
     })
     seededNextOccurrence.value = seeded.seededNextOccurrence
-    Object.assign(form, seeded.form)
+    seededForm.value = seeded.form
+    // Copied arrays: the form is edited in place, and the seed must not follow it.
+    Object.assign(form, structuredClone(seeded.form))
   },
   { immediate: true },
 )
@@ -126,6 +141,33 @@ const DAY_TOGGLE = [
   'data-[state=on]:bg-primary',
 ].join(' ')
 
+const title = computed(() => {
+  if (moving.value) return `Move ${props.item?.name}`
+  return isEditing.value ? 'Edit recurring item' : 'Add recurring item'
+})
+
+/** Why an existing item can't be moved right now, or `null` when it can. */
+const moveBlocker = computed(() => {
+  if (!props.item) return null
+  if (moveDestinations(props.item, accounts.value).length === 0) {
+    return 'Add another account to be able to move this item.'
+  }
+  if (nextOccurrenceOnOrAfter(props.item, today.value) === null) {
+    return 'This item has ended, so there is nothing left to move.'
+  }
+  if (seededForm.value && isRecurringItemFormDirty(form, seededForm.value)) {
+    return 'Save your changes before moving this item.'
+  }
+  return null
+})
+
+/** Swaps the editor's step and puts focus where the new step starts, since the pressed button is gone. */
+async function setMoving(value: boolean): Promise<void> {
+  moving.value = value
+  await nextTick()
+  document.getElementById(value ? MOVE_IDS.account : MOVE_IDS.button)?.focus()
+}
+
 async function onSave(): Promise<void> {
   if (!isValid.value) return
   saving.value = true
@@ -137,15 +179,12 @@ async function onSave(): Promise<void> {
     )
     emit('update:open', false)
   } catch (err) {
-    // The account picker is already disabled while editing (see the
-    // template), so this path is defence in depth — the database itself
-    // rejects reassigning a live rule's account while it has occurrences
-    // (docs/database/schema.md, "Why the rule FK carries account_id"), and
-    // useRunwayData.ts's saveRecurringItem distinguishes that from a
-    // generic failure so this is never blamed on the connection.
+    // Defence in depth: the Account picker is read-only while editing, so
+    // nothing here should reassign a live rule's account. If something does,
+    // the database rejects it, and that is not a connection problem.
     errorMessage.value =
       err instanceof Error && err.message === 'save-failed-account-in-use'
-        ? "Can't be moved to another account. End this item and add it on the other account instead."
+        ? 'Use "Move to another account" to change the account.'
         : 'Could not save this item. Check your connection and try again.'
   } finally {
     saving.value = false
@@ -170,10 +209,16 @@ async function onDelete(): Promise<void> {
 <template>
   <ResponsiveEditor
     :open="props.open"
-    :title="isEditing ? 'Edit recurring item' : 'Add recurring item'"
+    :title="title"
     @update:open="(value) => emit('update:open', value)"
   >
-    <form class="flex flex-col gap-4" @submit.prevent="onSave">
+    <RecurringItemMove
+      v-if="moving && props.item"
+      :item="props.item"
+      @back="setMoving(false)"
+      @moved="emit('update:open', false)"
+    />
+    <form v-else class="flex flex-col gap-4" @submit.prevent="onSave">
       <Tabs
         :model-value="form.type"
         @update:model-value="(value) => value && (form.type = value as RecurringKind)"
@@ -231,18 +276,29 @@ async function onDelete(): Promise<void> {
             No accounts yet —
             <NuxtLink to="/accounts" class="underline underline-offset-2">add one first</NuxtLink>.
           </p>
-          <!-- occurrences_rule_fk (docs/database/schema.md, "Why the rule FK
-               carries account_id") rejects reassigning a live rule's account
-               while it has occurrences, and regeneration means every saved
-               rule has some from its first save onward. Moving an item is a
-               rule split, the same shape as apply-to-future — not an
-               in-place edit — so the control is disabled rather than offering
-               an action the data model has always forbidden. -->
-          <p v-else-if="isEditing" class="text-xs text-muted-foreground">
-            Can't be moved to another account. End this item and add it on the
-            other account instead.
-          </p>
         </div>
+      </div>
+
+      <!-- Read-only above and an explicit action here: a live rule's account
+           can't be edited in place (docs/database/schema.md, "Why the rule FK
+           carries account_id"), so a move splits the rule on a date. -->
+      <div v-if="isEditing">
+        <Button
+          :id="MOVE_IDS.button"
+          type="button"
+          variant="outline"
+          class="w-full"
+          :disabled="moveBlocker !== null || saving"
+          :aria-describedby="moveBlocker ? MOVE_IDS.blocker : undefined"
+          @click="setMoving(true)"
+        >
+          <ArrowRightLeft aria-hidden="true" class="size-4" />
+          Move to another account
+        </Button>
+        <!-- Always in the page, so the reason is announced when an edit makes it appear. -->
+        <p :id="MOVE_IDS.blocker" aria-live="polite" class="text-xs text-muted-foreground">
+          <span v-if="moveBlocker" class="block pt-2">{{ moveBlocker }}</span>
+        </p>
       </div>
 
       <div class="grid grid-cols-2 gap-3">

@@ -1,6 +1,6 @@
 /**
  * Regression test for an adversarial-review finding: session-local recurring
- * items (and transfers, which share the same state) survived a user switch.
+ * items survived a user switch.
  *
  * **Issue #8 moved recurring items onto Supabase, which changes what this
  * test can prove.** The original bug was that `localRecords` — the `useState`
@@ -21,10 +21,6 @@
  * switching to user B — who has real seeded recurring items of their own —
  * makes that distinguishable: if the switch failed to re-fetch, B would see
  * either D's leaked row or nothing at all, never B's own "B Rent".
- *
- * Transfers still share the old `localRecords` shape (issue #9 owns moving
- * them), so the watch this test originally guarded still exists in
- * `useRunwayData.ts` — it is just no longer this file's concern.
  *
  * Driven with no `page.goto` between sign-out and sign-in — sign-out and
  * sign-in are user actions in one continuous client-side session, which is

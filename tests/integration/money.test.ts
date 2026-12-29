@@ -53,7 +53,7 @@ const MONEY_COLUMNS = [
   ['recurring_rules', 'amount_cents'],
   ['occurrences', 'projected_amount_cents'],
   ['occurrences', 'actual_amount_cents'],
-  ['transfers', 'amount_cents'],
+  ['transactions', 'amount_cents'],
   ['user_settings', 'cushion_cents'],
   ['user_settings', 'monthly_discretionary_cents'],
 ] as const

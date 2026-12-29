@@ -42,7 +42,7 @@ export interface Account {
    * The calendar day this account was archived, or absent while it is active.
    *
    * Archiving rather than deleting is the point: a deleted account takes its
-   * recurring items, occurrences and transfers with it (see the cascade in
+   * recurring items, occurrences and transactions with it (see the cascade in
    * docs/database/schema.md) and corrupts every past projection that referenced
    * it. An archived account keeps all of that and simply stops being projected.
    *
@@ -160,20 +160,22 @@ export interface RecurringItem {
 }
 
 /**
- * A move between two of the user's own accounts.
+ * Money that moved on one account on one day.
  *
- * Held as one record with two legs rather than two ledger entries, so the pair
- * can never drift apart or be edited independently. A transfer is
- * balance-neutral: it must never register as income or spending.
+ * A move between two of the user's own accounts is two of these, one out and
+ * one in, sharing a `transferGroupId` (issue #56). The engine treats them like
+ * any other pair of transactions: they cancel on the combined line because
+ * they are equal and opposite, not because anything recognised them.
  */
-export interface Transfer {
+export interface Transaction {
   readonly id: string
-  readonly fromAccountId: string
-  readonly toAccountId: string
-  readonly amount: MinorUnits
+  readonly accountId: string
   readonly date: IsoDate
-  /** Tie-breaker for two transfers on the same calendar day. */
-  readonly createdAt: number
+  /** Signed, like `Occurrence.amount`: money in is positive, money out negative. */
+  readonly amount: MinorUnits
+  readonly description: string
+  /** Shared by the two halves of a transfer, absent on everything else. */
+  readonly transferGroupId?: string
 }
 
 /**
@@ -184,7 +186,7 @@ export interface RunwayData {
   /** Active accounts only. An archived account is not part of the forecast; `project` filters them defensively as well. */
   readonly accounts: readonly Account[]
   readonly recurringItems: readonly RecurringItem[]
-  readonly transfers: readonly Transfer[]
+  readonly transactions: readonly Transaction[]
   /**
    * Readings older than each account's current `balanceAsOf`, oldest first
    * within an account. A reading naming an account not in `accounts` is

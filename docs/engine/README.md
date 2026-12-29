@@ -1,6 +1,6 @@
 # The projection engine
 
-`domain/` turns accounts, recurring rules, transfers and a couple of settings
+`domain/` turns accounts, recurring rules, transactions and a couple of settings
 into a daily balance series, a lowest projected point, and a shortfall figure.
 Every screen in Runway is a view onto that one function.
 
@@ -71,7 +71,7 @@ const data: RunwayData = {
       accountId: 'checking', nextOccurrence: '2026-08-21',
       isVariable: false },
   ],
-  transfers: [],
+  transactions: [],
   balanceHistory: [],                   // readings each account has since moved past
   monthlyDiscretionarySpend: 103_400,   // $1,034 a month
   safetyCushion: 60_000,                // $600
@@ -292,7 +292,8 @@ worth being deliberate about:
   on a new day rather than overwriting the old one silently.
 
 **A transfer is neutral on the combined line only once it post-dates every
-reading involved.** Both legs come from one record, so they cancel — unless one
+reading involved.** It is two transactions of equal and opposite amount, and the
+engine doesn't know they are related. They cancel anyway — unless one
 account's reading already includes the transfer and the other's does not, in
 which case the combined line legitimately moves. `domain/projection.test.ts` has
 that case worked out longhand. It is a fact about stale readings, not about

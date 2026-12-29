@@ -74,7 +74,7 @@ const EXPECTED_TABLES = [
   'occurrences',
   'recurring_rules',
   'rls_fixture_items',
-  'transfers',
+  'transactions',
   'user_settings',
 ] as const
 

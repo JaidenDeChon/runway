@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { addDays, daysBetween } from './dates'
+import { transferLegs } from './fixtures/transfer-legs'
 import { toMinorUnits } from './money'
 import type { ShortfallAnswer, ShortfallOutlook } from './projection'
 import {
@@ -16,7 +17,7 @@ import {
   upcomingBills,
 } from './projection'
 import { createSeedData, SEED_TODAY } from './seed'
-import type { Account, RecurringItem, RunwayData, Transfer } from './types'
+import type { Account, RecurringItem, RunwayData } from './types'
 
 const account = (over: Partial<Account> = {}): Account => ({
   id: 'a',
@@ -43,7 +44,7 @@ const item = (over: Partial<RecurringItem> = {}): RecurringItem => ({
 const data = (over: Partial<RunwayData> = {}): RunwayData => ({
   accounts: [account()],
   recurringItems: [],
-  transfers: [],
+  transactions: [],
   balanceHistory: [],
   monthlyDiscretionarySpend: 0,
   safetyCushion: 0,
@@ -200,36 +201,34 @@ describe('project', () => {
 
 describe('transfers are balance-neutral', () => {
   it('leaves the combined series identical', () => {
-    const transfer: Transfer = {
+    const transactions = transferLegs({
       id: 't',
-      fromAccountId: 'a',
-      toAccountId: 'b',
+      from: 'a',
+      to: 'b',
       amount: toMinorUnits(400),
       date: addDays(SEED_TODAY, 1),
-      createdAt: 1,
-    }
+    })
     const accounts = [account({ id: 'a' }), account({ id: 'b', balance: toMinorUnits(500) })]
     const window = { start: SEED_TODAY, end: addDays(SEED_TODAY, 2) }
 
     const without = project(data({ accounts }), window)
-    const with_ = project(data({ accounts, transfers: [transfer] }), window)
+    const with_ = project(data({ accounts, transactions }), window)
 
     expect(with_.combined).toEqual(without.combined)
   })
 
   it('still moves the individual account balances', () => {
-    const transfer: Transfer = {
+    const transactions = transferLegs({
       id: 't',
-      fromAccountId: 'a',
-      toAccountId: 'b',
+      from: 'a',
+      to: 'b',
       amount: toMinorUnits(400),
       date: addDays(SEED_TODAY, 1),
-      createdAt: 1,
-    }
+    })
     const result = project(
       data({
         accounts: [account({ id: 'a' }), account({ id: 'b', balance: toMinorUnits(500) })],
-        transfers: [transfer],
+        transactions,
       }),
       { start: SEED_TODAY, end: addDays(SEED_TODAY, 1) },
     )
@@ -240,16 +239,13 @@ describe('transfers are balance-neutral', () => {
   it('never registers as income or spending', () => {
     const result = occurrencesIn(
       data({
-        transfers: [
-          {
-            id: 't',
-            fromAccountId: 'a',
-            toAccountId: 'b',
-            amount: toMinorUnits(400),
-            date: SEED_TODAY,
-            createdAt: 1,
-          },
-        ],
+        transactions: transferLegs({
+          id: 't',
+          from: 'a',
+          to: 'b',
+          amount: toMinorUnits(400),
+          date: SEED_TODAY,
+        }),
       }),
       { start: SEED_TODAY, end: SEED_TODAY },
     )
@@ -368,19 +364,16 @@ describe('a stale reading breaks transfer neutrality, and that is correct', () =
         account({ id: 'checking', balance: toMinorUnits(1000), balanceAsOf: SEED_TODAY }),
         account({ id: 'savings', balance: toMinorUnits(500), balanceAsOf: '2026-08-10' }),
       ],
-      transfers: [
-        {
-          id: 'x',
-          fromAccountId: 'savings',
-          toAccountId: 'checking',
-          amount: toMinorUnits(100),
-          date: SEED_TODAY,
-          createdAt: 1,
-        },
-      ],
+      transactions: transferLegs({
+        id: 'x',
+        from: 'savings',
+        to: 'checking',
+        amount: toMinorUnits(100),
+        date: SEED_TODAY,
+      }),
     })
     const window = { start: SEED_TODAY, end: SEED_TODAY }
-    const without = project({ ...straddling, transfers: [] }, window)
+    const without = project({ ...straddling, transactions: [] }, window)
     const withIt = project(straddling, window)
 
     expect(without.combined[0]?.balance).toBe(toMinorUnits(1500))
@@ -396,20 +389,17 @@ describe('a stale reading breaks transfer neutrality, and that is correct', () =
         account({ id: 'checking', balance: toMinorUnits(1000) }),
         account({ id: 'savings', balance: toMinorUnits(500) }),
       ],
-      transfers: [
-        {
-          id: 'x',
-          fromAccountId: 'savings',
-          toAccountId: 'checking',
-          amount: toMinorUnits(100),
-          date: addDays(SEED_TODAY, 1),
-          createdAt: 1,
-        },
-      ],
+      transactions: transferLegs({
+        id: 'x',
+        from: 'savings',
+        to: 'checking',
+        amount: toMinorUnits(100),
+        date: addDays(SEED_TODAY, 1),
+      }),
     })
     const window = { start: SEED_TODAY, end: addDays(SEED_TODAY, 2) }
     expect(project(clean, window).combined.map((point) => point.balance)).toEqual(
-      project({ ...clean, transfers: [] }, window).combined.map((point) => point.balance),
+      project({ ...clean, transactions: [] }, window).combined.map((point) => point.balance),
     )
   })
 })
@@ -614,18 +604,17 @@ describe('canAnswerShortfall', () => {
     expect(canAnswerShortfall(noSpend)).toBe(false)
   })
 
-  it('is unmoved by transfers, which are balance-neutral by construction', () => {
-    const transfer: Transfer = {
+  it('is unmoved by a transfer, whose two halves cancel', () => {
+    const transactions = transferLegs({
       id: 't',
-      fromAccountId: 'a',
-      toAccountId: 'b',
+      from: 'a',
+      to: 'b',
       amount: toMinorUnits(100),
       date: SEED_TODAY,
-      createdAt: 0,
-    }
+    })
     expect(
       canAnswerShortfall(
-        data({ accounts: [account({ id: 'a' }), account({ id: 'b' })], transfers: [transfer] }),
+        data({ accounts: [account({ id: 'a' }), account({ id: 'b' })], transactions }),
       ),
     ).toBe(false)
   })

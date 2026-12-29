@@ -30,7 +30,7 @@ runtime APIs.
 - `discretionary.ts` — the monthly discretionary figure divided by the length of the month each day
   falls in, with the remainder distributed so a month costs exactly what the user said it costs.
 - `overrides.ts` — occurrence-level edits.
-  `accounts.ts`, `transfers.ts` — invariants over those collections. `seed.ts` — the synthetic
+  `accounts.ts` — invariants over the accounts. `seed.ts` — the synthetic
   fixture the app boots with, mirrored by `supabase/seed.sql`.
 - `materialization.ts` — the desired set of materialized `public.occurrences` rows for a sliding
   window (`materializationWindow`, `desiredOccurrences`), expanded through `cadence.ts`'s

@@ -158,7 +158,7 @@ export async function assertSessionAuthenticates(session: BrowserSession): Promi
  * blockable by that same mechanism.
  *
  * Deleting `accounts` cascades to `recurring_rules`, `occurrences`,
- * `transfers` and now `dashboard_hidden_accounts` (`docs/database/schema.md`),
+ * `transactions` and now `dashboard_hidden_accounts` (`docs/database/schema.md`),
  * so the account delete alone is enough to clear everything the E2E suite
  * could have written for D — no explicit `dashboard_hidden_accounts` delete is
  * needed. `user_settings` is reset alongside it in case a test ever sets the
