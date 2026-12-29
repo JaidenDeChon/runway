@@ -56,7 +56,7 @@ const WATCHED_TABLES = [
   'recurring_rules',
   'occurrences',
   'balance_readings',
-  'transfers',
+  'transactions',
   'user_settings',
   'dashboard_hidden_accounts',
 ] as const
@@ -114,7 +114,7 @@ const RENT: RecurringItem = {
 const STORED: RunwayData = {
   accounts: [ACCOUNT],
   recurringItems: [RENT],
-  transfers: [],
+  transactions: [],
   balanceHistory: [],
   monthlyDiscretionarySpend: toMinorUnits(0),
   safetyCushion: toMinorUnits(200),

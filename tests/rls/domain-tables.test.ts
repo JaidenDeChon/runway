@@ -34,7 +34,7 @@ interface ProbeContext {
   readonly account2Id: string
   readonly ruleId: string
   readonly occurrenceId: string
-  readonly transferId: string
+  readonly transactionId: string
   readonly readingId: string
 }
 
@@ -43,7 +43,7 @@ interface DomainTableProbe {
     | 'accounts'
     | 'recurring_rules'
     | 'occurrences'
-    | 'transfers'
+    | 'transactions'
     | 'balance_readings'
     | 'user_settings'
     | 'dashboard_hidden_accounts'
@@ -119,12 +119,14 @@ async function buildProbeChain(
   `
   if (!occurrence) throw new Error(`could not create probe occurrence for ${label}`)
 
-  const [transfer] = await sql<{ id: string }[]>`
-    insert into public.transfers (user_id, from_account_id, to_account_id, amount_cents, occurs_on)
-    values (${user.id}, ${account1.id}, ${account2.id}, 250, '2026-08-01')
+  const [transaction] = await sql<{ id: string }[]>`
+    insert into public.transactions
+           (user_id, account_id, occurred_on, amount_cents, description, transfer_group_id)
+    values (${user.id}, ${account1.id}, '2026-08-01', -250, 'Transfer', ${account1.id}),
+           (${user.id}, ${account2.id}, '2026-08-01', 250, 'Transfer', ${account1.id})
     returning id
   `
-  if (!transfer) throw new Error(`could not create probe transfer for ${label}`)
+  if (!transaction) throw new Error(`could not create probe transaction for ${label}`)
 
   const [reading] = await sql<{ id: string }[]>`
     insert into public.balance_readings (user_id, account_id, balance_cents, as_of)
@@ -144,7 +146,7 @@ async function buildProbeChain(
     account2Id: account2.id,
     ruleId: rule.id,
     occurrenceId: occurrence.id,
-    transferId: transfer.id,
+    transactionId: transaction.id,
     readingId: reading.id,
   }
 }
@@ -208,18 +210,18 @@ const descriptors: DomainTableProbe[] = [
     updateValue: 'skipped',
   },
   {
-    table: 'transfers',
+    table: 'transactions',
     pk: 'id',
-    probeIdForB: () => contextB.transferId,
+    probeIdForB: () => contextB.transactionId,
     plantPayload: () => ({
       user_id: USER_B.id,
-      from_account_id: contextB.account1Id,
-      to_account_id: contextB.account2Id,
+      account_id: contextB.account1Id,
+      occurred_on: '2026-08-01',
       amount_cents: 999,
-      occurs_on: '2026-08-01',
+      description: 'planted',
     }),
-    updateColumn: 'amount_cents',
-    updateValue: 999_999,
+    updateColumn: 'description',
+    updateValue: 'clobbered by A',
   },
   {
     table: 'balance_readings',
@@ -484,13 +486,13 @@ describe.skipIf(LOCAL_STACK === null)('domain table isolation', () => {
       }
     })
 
-    it('rejects a transfers row whose from_account belongs to another user', async () => {
+    it('rejects a transactions row whose account belongs to another user', async () => {
       const sql = adminSql()
       try {
         await expect(
           sql`
-            insert into public.transfers (user_id, from_account_id, to_account_id, amount_cents, occurs_on)
-            values (${USER_A.id}, ${contextB.account1Id}, ${contextA.account2Id}, 100, '2026-08-01')
+            insert into public.transactions (user_id, account_id, occurred_on, amount_cents, description)
+            values (${USER_A.id}, ${contextB.account1Id}, '2026-08-01', 100, 'cross-user')
           `,
         ).rejects.toThrow(/foreign key/i)
       } finally {

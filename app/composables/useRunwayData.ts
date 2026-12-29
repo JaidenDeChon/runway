@@ -1,9 +1,8 @@
 /**
  * The app's single copy of the user's financial data.
  *
- * **Accounts, settings, recurring items, their materialized occurrences, the
- * dashboard's two preferences, the monthly discretionary figure and the
- * safety cushion are Supabase-backed; transfers are not yet.** Issue #7 moved
+ * **Every record is Supabase-backed; nothing the user entered lives only in
+ * memory.** Issue #7 moved
  * the accounts screen onto real rows, issue #8 moved recurring items the same
  * way, issue #9 added `regenerateOccurrences`, keeping `public.occurrences`
  * reconciled with those rules, issue #12 moved the dashboard's horizon and
@@ -24,13 +23,9 @@
  * readings each account has since moved past — `saveAccount` and
  * `saveBalances` preserve the outgoing reading there before overwriting an
  * account's current one, so a later reading moves the chart from its own day
- * forward instead of rewriting what an earlier one already showed. Transfers
- * are the last session-local `useState` records — issue #56 owns folding them
- * into ordinary transactions — and start **empty** rather than from
- * `domain/seed.ts`: a seeded transfer carries account ids like
- * `'acct-checking'`, which dangle against the account uuids the database
- * actually holds, and the projection would silently move money between
- * accounts that do not exist.
+ * forward instead of rewriting what an earlier one already showed.
+ * `RunwayData.transactions` comes from `public.transactions` (issue #56). This
+ * file only reads it: no screen records a transaction.
  *
  * The dashboard's two preferences ride on the same `useAsyncData` as
  * everything else, which runs on the server and transfers its payload to the
@@ -91,13 +86,20 @@ import {
   toRecurringItem,
   toRecurringRuleColumns,
 } from '@/lib/supabase/recurring-items'
+import { TRANSACTION_COLUMNS, toTransaction } from '@/lib/supabase/transactions'
 import type { BalanceReading } from '~~/domain/accounts'
 import { activeAccounts, archivedAccounts } from '~~/domain/accounts'
 import type { IsoDate } from '~~/domain/dates'
 import { desiredOccurrences, materializationWindow } from '~~/domain/materialization'
 import type { MinorUnits } from '~~/domain/money'
 import type { StoredOccurrenceOverride } from '~~/domain/overrides'
-import type { Account, BalanceSnapshot, RecurringItem, RunwayData, Transfer } from '~~/domain/types'
+import type {
+  Account,
+  BalanceSnapshot,
+  RecurringItem,
+  RunwayData,
+  Transaction,
+} from '~~/domain/types'
 
 export type { AccountDraft, RecurringItemDraft }
 
@@ -111,6 +113,7 @@ interface RemoteHousehold {
   readonly balanceHistory: readonly BalanceSnapshot[]
   /** Persisted single-occurrence edits. See `RunwayData.occurrenceOverrides`. */
   readonly occurrenceOverrides: readonly StoredOccurrenceOverride[]
+  readonly transactions: readonly Transaction[]
 }
 
 /** What an anonymous visitor, or a request with no session, sees. */
@@ -121,27 +124,7 @@ const EMPTY_HOUSEHOLD: RemoteHousehold = {
   hiddenAccountIds: [],
   balanceHistory: [],
   occurrenceOverrides: [],
-}
-
-interface LocalRecords {
-  /** Whose session these records belong to, so a user switch can be detected. */
-  readonly ownerId: string | null
-  readonly transfers: readonly Transfer[]
-}
-
-/**
- * Ids are generated here rather than in the domain because they are a storage
- * concern — a real backend would assign them. Still used for transfers;
- * accounts and recurring items now get their id from the database's own
- * default, the same way accounts have since issue #7.
- */
-function createId(prefix: string): string {
-  const globalCrypto = globalThis.crypto
-  const unique =
-    typeof globalCrypto?.randomUUID === 'function'
-      ? globalCrypto.randomUUID()
-      : `${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`
-  return `${prefix}-${unique}`
+  transactions: [],
 }
 
 export function useRunwayData() {
@@ -170,6 +153,7 @@ export function useRunwayData() {
         hiddenAccountsResult,
         balanceHistoryResult,
         occurrenceOverridesResult,
+        transactionsResult,
       ] = await Promise.all([
         client
           .from('accounts')
@@ -216,6 +200,14 @@ export function useRunwayData() {
           .eq('is_overridden', true)
           .eq('status', 'projected')
           .order('projected_date', { ascending: true }),
+        // Newest first, so if the list ever outgrows PostgREST's `max_rows`
+        // cap (`supabase/config.toml`) it loses the oldest rows, which every
+        // account's current balance already contains.
+        client
+          .from('transactions')
+          .select(TRANSACTION_COLUMNS)
+          .order('occurred_on', { ascending: false })
+          .order('id', { ascending: true }),
       ])
       // The database's own error message can name columns, constraints and
       // policies. It goes nowhere near the UI, and nothing but the code is
@@ -248,6 +240,10 @@ export function useRunwayData() {
         })
         throw new Error('load-failed')
       }
+      if (transactionsResult.error) {
+        console.error('transactions read failed', { code: transactionsResult.error.code })
+        throw new Error('load-failed')
+      }
       const settings = toHouseholdSettings(settingsResult.data)
       return {
         hiddenAccountIds: toHiddenAccountIds(hiddenAccountsResult.data),
@@ -257,36 +253,13 @@ export function useRunwayData() {
         recurringItems: (recurringRulesResult.data ?? []).map(toRecurringItem),
         balanceHistory: toBalanceHistory(balanceHistoryResult.data),
         occurrenceOverrides: (occurrenceOverridesResult.data ?? []).map(toOccurrenceOverride),
+        transactions: (transactionsResult.data ?? []).map(toTransaction),
         settings,
       }
     },
     { default: () => EMPTY_HOUSEHOLD, watch: [authUser] },
   )
 
-  // Transfers are still held in memory and lost on reload — issue #56 owns
-  // moving them onto Supabase. See the file comment for why they start empty
-  // rather than from `domain/seed.ts`.
-  const localRecords = useState<LocalRecords>('runway-local-records', () => ({
-    ownerId: authUser.value?.id ?? null,
-    transfers: [],
-  }))
-
-  // Session-local records belong to whoever was signed in when they were
-  // created. Sign-out and sign-in are both client-side navigations — no full
-  // page reload — so unlike the household `useAsyncData` above (which
-  // re-fetches on `watch: [authUser]`), nothing was re-deriving these from
-  // the new session: as user A, add a transfer; sign out; sign in as a
-  // different user D; A's transfer was still on screen.
-  //
-  // Keyed on the user's *id* changing, not on reference equality to
-  // `authUser` itself: `authUsersEqual()` (app/plugins/supabase.client.ts)
-  // already keeps `authUser`'s reference stable across an unchanged user, so
-  // watching the id here means signing out and back in as the SAME user does
-  // not needlessly discard their in-progress, unsaved transfers — only an
-  // actual change of person clears them. Recurring items needed this same
-  // watch once, before issue #8 moved them onto the `useAsyncData` above —
-  // that fetch re-runs on the same `watch: [authUser]` transition, so the
-  // leak this watch exists to close is already closed for them by construction.
   // `monthly_discretionary_cents` now has a writer: `setMonthlyDiscretionarySpend`
   // persists it from the "Everyday spending" card on `/accounts` (issue #13),
   // using this overlay only to bend the chart optimistically while the write
@@ -314,31 +287,22 @@ export function useRunwayData() {
   // value once the user has un-hidden everything.
   const hiddenOverride = useState<string[] | null>('runway-hidden-accounts-override', () => null)
 
-  // Session-local records, and both preference overlays, belong to whoever was
-  // signed in when they were created. Sign-out and sign-in are both
-  // client-side navigations — no full page reload — so unlike the household
-  // `useAsyncData` above (which re-fetches on `watch: [authUser]`), nothing
-  // was re-deriving these from the new session: as user A, add a transfer or
-  // hide an account; sign out; sign in as a different user D; A's transfer and
-  // A's hidden account were still on screen. Issue #12 is what makes the
-  // overlay reset below load-bearing rather than defensive: `settingsOverride`
-  // has existed since #7 with no live writer, so this leak was latent; the
-  // dashboard's setters are its first.
+  // Both overlays belong to whoever was signed in when they were set. Sign-out
+  // and sign-in are client-side navigations, so unlike the household fetch
+  // above (which re-runs on `watch: [authUser]`), nothing else would drop them:
+  // as user A, hide an account; sign out; sign in as user D; A's hidden set
+  // would still be applied.
   //
-  // Keyed on the user's *id* changing, not on reference equality to
-  // `authUser` itself: `authUsersEqual()` (app/plugins/supabase.client.ts)
-  // already keeps `authUser`'s reference stable across an unchanged user, so
-  // watching the id here means signing out and back in as the SAME user does
-  // not needlessly discard their in-progress, unsaved transfers — only an
-  // actual change of person clears them. Recurring items needed this same
-  // watch once, before issue #8 moved them onto the `useAsyncData` above —
-  // that fetch re-runs on the same `watch: [authUser]` transition, so the
-  // leak this watch exists to close is already closed for them by construction.
+  // Keyed on the user's *id*, so signing back in as the same user keeps them.
+  const overlayOwnerId = useState<string | null>(
+    'runway-overlay-owner',
+    () => authUser.value?.id ?? null,
+  )
   watch(
     () => authUser.value?.id ?? null,
     (nextOwnerId) => {
-      if (localRecords.value.ownerId === nextOwnerId) return
-      localRecords.value = { ownerId: nextOwnerId, transfers: [] }
+      if (overlayOwnerId.value === nextOwnerId) return
+      overlayOwnerId.value = nextOwnerId
       settingsOverride.value = {}
       hiddenOverride.value = null
     },
@@ -354,7 +318,6 @@ export function useRunwayData() {
   const archived = computed(() => archivedAccounts(remote.value.accounts))
 
   const recurringItems = computed(() => remote.value.recurringItems)
-  const transfers = computed(() => localRecords.value.transfers)
   const occurrenceOverrides = computed(() => remote.value.occurrenceOverrides)
 
   const safetyCushion = computed(
@@ -416,7 +379,7 @@ export function useRunwayData() {
   const data = computed<RunwayData>(() => ({
     accounts: accounts.value,
     recurringItems: recurringItems.value,
-    transfers: transfers.value,
+    transactions: remote.value.transactions,
     balanceHistory: remote.value.balanceHistory,
     monthlyDiscretionarySpend: monthlyDiscretionarySpend.value,
     safetyCushion: safetyCushion.value,
@@ -814,22 +777,6 @@ export function useRunwayData() {
     await refresh()
   }
 
-  function addTransfer(transfer: Omit<Transfer, 'id' | 'createdAt'>): Transfer {
-    const saved: Transfer = {
-      ...transfer,
-      id: createId('xfer'),
-      // Epoch milliseconds, which is what `transfers.created_at` maps to (see
-      // the mapping table in docs/database/schema.md). Reading the clock is
-      // fine here and only here — the domain never does it.
-      createdAt: Date.now(),
-    }
-    localRecords.value = {
-      ...localRecords.value,
-      transfers: [...localRecords.value.transfers, saved],
-    }
-    return saved
-  }
-
   /**
    * Persists the safety cushion to `user_settings.cushion_cents` under the
    * caller's own session, from the "Safety cushion" card on `/accounts`
@@ -994,22 +941,6 @@ export function useRunwayData() {
     }
   }
 
-  /**
-   * Drops the session-local transfers, leaving accounts, settings and
-   * recurring items alone.
-   *
-   * Onboarding used to call this to give its recurring-item step a blank
-   * slate; now that items are real rows, a returning user's items are real
-   * data and this cannot clear them without deleting them — which a session
-   * reset must never do. `first-run.vue`'s own `itemId` ref already makes its
-   * recurring-item step idempotent (a repeat "Continue" upserts the same row
-   * instead of creating a second one), so onboarding does not need this for
-   * that purpose any more. Kept for transfers, which are still session-local.
-   */
-  function clearRecords(): void {
-    localRecords.value = { ownerId: localRecords.value.ownerId, transfers: [] }
-  }
-
   /** True when the user has nothing to project from — the "skipped onboarding" case. */
   const isEmpty = computed(() => accounts.value.length === 0)
 
@@ -1025,7 +956,6 @@ export function useRunwayData() {
       await refresh()
     },
     recurringItems,
-    transfers,
     occurrenceOverrides,
     safetyCushion,
     monthlyDiscretionarySpend,
@@ -1045,12 +975,10 @@ export function useRunwayData() {
     revertOccurrence,
     splitRecurringItem,
     moveRecurringItem,
-    addTransfer,
     setSafetyCushion,
     setTimeZoneOverride,
     setMonthlyDiscretionarySpend,
     setDefaultHorizonDays,
     setAccountHidden,
-    clearRecords,
   }
 }

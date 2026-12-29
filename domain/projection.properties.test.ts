@@ -17,9 +17,10 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { addDays, compareDates } from './dates'
+import { transferLegs } from './fixtures/transfer-legs'
 import type { DayPoint, Projection } from './projection'
 import { project } from './projection'
-import type { Account, RecurringItem, RunwayData, Transfer } from './types'
+import type { Account, RecurringItem, RunwayData, Transaction } from './types'
 
 /** The window every generated case is projected over. Spans a leap day. */
 const WINDOW_START = '2026-01-15'
@@ -72,7 +73,7 @@ const itemArb = (accountIds: readonly string[], index: number): fc.Arbitrary<Rec
     }))
 
 /**
- * Transfers are dated strictly after the window opens, and every generated
+ * A transfer's two legs. Transfers are dated strictly after the window opens, and every generated
  * `balanceAsOf` is at or before it, so a generated transfer always post-dates
  * every stored reading.
  *
@@ -83,24 +84,25 @@ const itemArb = (accountIds: readonly string[], index: number): fc.Arbitrary<Rec
  * and the combined line legitimately moves. See the worked example in
  * `projection.test.ts`; it is a fact about stale readings, not about transfers.
  */
-const transferArb = (accountIds: readonly string[], index: number): fc.Arbitrary<Transfer> =>
+const transferArb = (accountIds: readonly string[], index: number): fc.Arbitrary<Transaction[]> =>
   fc
     .record({
-      fromAccountId: fc.constantFrom(...accountIds),
-      // Deliberately allowed to equal `from`. `validateTransfer` rejects that at
-      // the form, but the engine must stay neutral about it regardless.
-      toAccountId: fc.constantFrom(...accountIds),
+      from: fc.constantFrom(...accountIds),
+      // Deliberately allowed to equal `from`. The database refuses two halves
+      // on one account, but the engine must stay neutral about it regardless.
+      to: fc.constantFrom(...accountIds),
       amount: fc.integer({ min: 1, max: 300_000 }),
       dayOffset: fc.integer({ min: 1, max: 150 }),
     })
-    .map(({ fromAccountId, toAccountId, amount, dayOffset }) => ({
-      id: `transfer-${index}`,
-      fromAccountId,
-      toAccountId,
-      amount,
-      date: addDays(WINDOW_START, dayOffset),
-      createdAt: index,
-    }))
+    .map(({ from, to, amount, dayOffset }) =>
+      transferLegs({
+        id: `transfer-${index}`,
+        from,
+        to,
+        amount,
+        date: addDays(WINDOW_START, dayOffset),
+      }),
+    )
 
 const listOf = <T>(
   make: (accountIds: readonly string[], index: number) => fc.Arbitrary<T>,
@@ -120,7 +122,7 @@ const dataArb: fc.Arbitrary<RunwayData> = accountsArb.chain((accounts) => {
   return fc
     .record({
       recurringItems: listOf(itemArb, ids, 6),
-      transfers: listOf(transferArb, ids, 4),
+      transactions: listOf(transferArb, ids, 4).map((transfers) => transfers.flat()),
       balanceHistory: fc.constant([]),
       monthlyDiscretionarySpend: fc.integer({ min: 0, max: 300_000 }),
       safetyCushion: fc.integer({ min: 0, max: 200_000 }),
@@ -162,26 +164,18 @@ const projectOver = (data: RunwayData, length: number): Projection =>
  * displace both accounts for that week and must.
  *
  * Transfers dated before the window opens are not considered, matching
- * `occurrencesIn`'s own skip — though the generator never produces one.
+ * what the visible window shows — though the generator never produces one.
  */
-function displacesAnyLine(transfers: readonly Transfer[], lastDay: string): boolean {
-  const inWindow = transfers
-    .filter(
-      (transfer) =>
-        compareDates(transfer.date, WINDOW_START) >= 0 && compareDates(transfer.date, lastDay) <= 0,
-    )
+function displacesAnyLine(transactions: readonly Transaction[], lastDay: string): boolean {
+  const inWindow = transactions
+    .filter(({ date }) => compareDates(date, WINDOW_START) >= 0 && compareDates(date, lastDay) <= 0)
     .sort((left, right) => compareDates(left.date, right.date))
 
   const net = new Map<string, number>()
-  const move = (accountId: string, by: number): void => {
-    net.set(accountId, (net.get(accountId) ?? 0) + by)
-  }
-
-  for (const [index, transfer] of inWindow.entries()) {
-    move(transfer.fromAccountId, -transfer.amount)
-    move(transfer.toAccountId, transfer.amount)
+  for (const [index, { accountId, amount, date }] of inWindow.entries()) {
+    net.set(accountId, (net.get(accountId) ?? 0) + amount)
     // Mid-day: the rest of this day's legs may still cancel what this one did.
-    if (inWindow[index + 1]?.date === transfer.date) continue
+    if (inWindow[index + 1]?.date === date) continue
     for (const displacement of net.values()) if (displacement !== 0) return true
   }
   return false
@@ -225,7 +219,7 @@ describe('a transfer never moves the combined line', () => {
   it('holds for any set of transfers, when both legs are in view', () => {
     fc.assert(
       fc.property(dataArb, windowLengthArb, (data, length) => {
-        const withoutTransfers = projectOver({ ...data, transfers: [] }, length)
+        const withoutTransfers = projectOver({ ...data, transactions: [] }, length)
         const withTransfers = projectOver(data, length)
         expect(balances(withTransfers.combined)).toEqual(balances(withoutTransfers.combined))
         expect(withTransfers.combinedSummary).toEqual(withoutTransfers.combinedSummary)
@@ -243,12 +237,19 @@ describe('a transfer never moves the combined line', () => {
     // forgot to apply nor one it applied that nothing asked for can pass.
     fc.assert(
       fc.property(dataArb, windowLengthArb, (data, length) => {
-        const moving = data.transfers.filter(
-          (transfer) => transfer.fromAccountId !== transfer.toAccountId,
+        // Drops self-transfers, whose two legs cancel on the one account.
+        const accountsInGroup = (group: string | undefined) =>
+          new Set(
+            data.transactions
+              .filter((leg) => leg.transferGroupId === group)
+              .map((leg) => leg.accountId),
+          )
+        const moving = data.transactions.filter(
+          (leg) => accountsInGroup(leg.transferGroupId).size > 1,
         )
         fc.pre(moving.length > 0 && data.accounts.length > 1)
-        const before = projectOver({ ...data, transfers: [] }, length)
-        const after = projectOver({ ...data, transfers: moving }, length)
+        const before = projectOver({ ...data, transactions: [] }, length)
+        const after = projectOver({ ...data, transactions: moving }, length)
         const changed = after.byAccount.some((series, index) => {
           const original = before.byAccount[index]?.points ?? []
           return balances(series.points).some((value, day) => value !== original[day]?.balance)
@@ -283,23 +284,21 @@ describe('a transfer never moves the combined line', () => {
         },
       ],
       recurringItems: [],
-      transfers: [
-        {
+      transactions: [
+        ...transferLegs({
           id: 'transfer-1',
-          fromAccountId: 'a',
-          toAccountId: 'b',
+          from: 'a',
+          to: 'b',
           amount: 7,
           date: '2026-01-22',
-          createdAt: 1,
-        },
-        {
+        }),
+        ...transferLegs({
           id: 'transfer-2',
-          fromAccountId: 'b',
-          toAccountId: 'a',
+          from: 'b',
+          to: 'a',
           amount: 7,
           date: '2026-01-22',
-          createdAt: 2,
-        },
+        }),
       ],
       balanceHistory: [],
       monthlyDiscretionarySpend: 0,
@@ -311,7 +310,7 @@ describe('a transfer never moves the combined line', () => {
       occurrenceOverrides: [],
     }
 
-    const before = projectOver({ ...data, transfers: [] }, 30)
+    const before = projectOver({ ...data, transactions: [] }, 30)
     const after = projectOver(data, 30)
 
     for (const [index, series] of after.byAccount.entries()) {
@@ -319,7 +318,7 @@ describe('a transfer never moves the combined line', () => {
     }
     // And the property's own expectation agrees that nothing was owed, which is
     // the part that used to be wrong rather than the engine.
-    expect(displacesAnyLine(data.transfers, after.days.at(-1) ?? WINDOW_START)).toBe(false)
+    expect(displacesAnyLine(data.transactions, after.days.at(-1) ?? WINDOW_START)).toBe(false)
   })
 })
 

@@ -141,7 +141,7 @@ describe.skipIf(LOCAL_STACK === null)('move_recurring_rule', () => {
     const household: RunwayData = {
       accounts: seeded.accounts,
       recurringItems: await readItems(ruleIds),
-      transfers: [],
+      transactions: [],
       balanceHistory: [],
       monthlyDiscretionarySpend: 0,
       safetyCushion: 0,

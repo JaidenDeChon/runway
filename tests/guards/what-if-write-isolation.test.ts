@@ -168,13 +168,11 @@ const MUTATIONS = [
   'overrideOccurrence',
   'revertOccurrence',
   'splitRecurringItem',
-  'addTransfer',
   'setSafetyCushion',
   'setTimeZoneOverride',
   'setMonthlyDiscretionarySpend',
   'setDefaultHorizonDays',
   'setAccountHidden',
-  'clearRecords',
 ] as const
 
 /** Anything that could reach a server or a disk without going through the seam. */
