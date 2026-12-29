@@ -12,6 +12,7 @@
 
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
+import { COLOR_MODE_STORAGE_KEY } from '../../app/lib/color-mode'
 import { assertBaseUrlIsLocal, clickUntil, expect, gotoHydrated, test } from './fixtures'
 
 const THEMES = ['light', 'dark'] as const
@@ -30,7 +31,10 @@ test.beforeEach(({ baseURL }) => {
 async function useTheme(page: Page, theme: Theme): Promise<void> {
   // Reduced motion as well, so nothing is measured halfway through a fade.
   await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
-  await page.addInitScript((mode) => localStorage.setItem('runway-color-mode', mode), theme)
+  await page.addInitScript(([key, mode]) => localStorage.setItem(key, mode), [
+    COLOR_MODE_STORAGE_KEY,
+    theme,
+  ] as const)
 }
 
 /** Fails with each rule broken and where, not with axe's whole report. */

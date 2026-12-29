@@ -1,4 +1,5 @@
 import tailwindcss from '@tailwindcss/vite'
+import { COLOR_MODE_STORAGE_KEY } from './app/lib/color-mode'
 
 // Build-time only. RUNWAY_LAB decides whether the bake-off route tree
 // (app/pages/lab/chart-bakeoff/, issue #10) is compiled at all, so a
@@ -68,7 +69,7 @@ export default defineNuxtConfig({
     classSuffix: '',
     preference: 'system',
     fallback: 'light',
-    storageKey: 'runway-color-mode',
+    storageKey: COLOR_MODE_STORAGE_KEY,
   },
 
   // Strict is Nuxt 4's default; stated explicitly because it is

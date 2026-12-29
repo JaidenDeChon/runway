@@ -59,6 +59,7 @@ import {
 } from '@/lib/occurrence-amount'
 import type { OccurrenceEdit } from '@/lib/occurrence-editor'
 import { cn } from '@/lib/utils'
+import { WHAT_IF_ACCENT } from '@/lib/what-if-style'
 import type { IsoDate } from '~~/domain/dates'
 import type { MinorUnits } from '~~/domain/money'
 import type { Occurrence } from '~~/domain/projection'
@@ -167,7 +168,7 @@ function onReset(): void {
           <Badge
             v-if="props.previewed"
             variant="outline"
-            class="shrink-0 border-chart-5 text-what-if"
+            :class="cn('shrink-0', WHAT_IF_ACCENT)"
           >
             Previewed
           </Badge>
@@ -217,7 +218,7 @@ function onReset(): void {
         class="flex-1 lg:flex-none"
         :disabled="!dirty || props.pending"
         :aria-label="updateOneLabel(props.occurrence.label, props.occurrence.date)"
-        :class="cn(props.whatIf && dirty && 'border-chart-5 text-what-if')"
+        :class="cn(props.whatIf && dirty && WHAT_IF_ACCENT)"
         @click="apply('one')"
       >
         Update one
@@ -229,7 +230,7 @@ function onReset(): void {
         class="flex-1 lg:flex-none"
         :disabled="!dirty || props.pending || !props.canUpdateAll"
         :aria-label="updateAllLabel(props.occurrence.label, props.occurrence.date)"
-        :class="cn(props.whatIf && dirty && props.canUpdateAll && 'border-chart-5 text-what-if')"
+        :class="cn(props.whatIf && dirty && props.canUpdateAll && WHAT_IF_ACCENT)"
         @click="apply('all')"
       >
         Update all

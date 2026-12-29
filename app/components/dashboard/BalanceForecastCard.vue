@@ -24,6 +24,7 @@ import WhatIfMark from '@/components/WhatIfMark.vue'
 import type { ChartDensity, ChartSeries, LegendEntry } from '@/lib/burndown'
 import { SEGMENTED_SEGMENT, SEGMENTED_TRACK } from '@/lib/segmented-control'
 import { cn } from '@/lib/utils'
+import { WHAT_IF_BANNER } from '@/lib/what-if-style'
 import type { BalanceReadings } from '~~/domain/accounts'
 import type { IsoDate } from '~~/domain/dates'
 import type { MinorUnits } from '~~/domain/money'
@@ -84,7 +85,7 @@ function setHorizon(value: unknown): void {
   >
     <p
       v-if="props.whatIf"
-      class="mx-4 mb-3 flex items-center gap-2 rounded-md border border-dashed border-chart-5 bg-chart-5/10 px-3 py-2 text-sm font-medium text-what-if lg:mx-5"
+      :class="cn(WHAT_IF_BANNER, 'mx-4 mb-3 lg:mx-5')"
     >
       <WhatIfMark class="size-4 shrink-0" />
       Previewing what-if — not saved
