@@ -5,7 +5,7 @@
     "@nuxtjs/color-mode": "4.0.1",
     "@supabase/ssr": "^0.12.5",
     "@supabase/supabase-js": "2.112.3",
-    "@vueuse/core": "14.4.0",
+    "@vueuse/core": "15.1.0",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "nuxt": "4.7.1",
