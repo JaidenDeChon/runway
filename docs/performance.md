@@ -64,21 +64,25 @@ Only transactions a forecast can depend on are read at all
 ## Download size
 
 `bun run check:bundle` weighs what a first visit to each page fetches, gzipped,
-and CI fails past **255 kB of script or 20 kB of style**. That is about 5% above
+and CI fails past **275 kB of script or 20 kB of style**. That is about 5% above
 the heaviest page.
 
 | Page | Script |
 |---|---|
-| Dashboard | 242.7 kB |
-| Recurring items | 240.0 kB |
-| Accounts | 227.5 kB |
-| Will I make it? | 221.9 kB |
-| Sign in | 173.6 kB |
+| Dashboard | 260.0 kB |
+| Recurring items | 258.3 kB |
+| Accounts | 243.8 kB |
+| Will I make it? | 238.0 kB |
+| Sign in | 184.8 kB |
 
 Reading bank files was 16 kB of the accounts page. It is now fetched when Import
 is first pressed.
 
-The largest single piece is the shared entry chunk at 145 kB, mostly Vue and the
+The December 2026 package updates added 17 kB to the dashboard. Almost all of it
+is reka-ui 2.13, the library under every dialog, menu and select: its keyboard and
+screen reader support grew. It is used on every page, so the limit moved with it.
+
+The largest single piece is the shared entry chunk at 150 kB, mostly Vue and the
 Supabase client. The client brings storage and realtime code Runway never calls.
 Leaving that out means replacing the client `@supabase/ssr` expects, which is
 more risk than a one-time download is worth today.
