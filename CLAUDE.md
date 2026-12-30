@@ -24,11 +24,9 @@ a saved-overrides list in a page-local `ref`, lost on reload; it now writes
 `public.occurrences` through `override_occurrence` / `revert_occurrence`, and
 apply-to-future writes `public.recurring_rules` through
 `split_recurring_rule` — a rule split, never a bulk occurrence rewrite.
-Transfers are now the **only** session-local record left, held in memory and
-lost on reload, and start **empty** rather than from `domain/seed.ts` — a
-seeded transfer's `accountId` would dangle against account ids the database
-never held. Issue #56 owns folding transfers into ordinary transactions.
-`domain/seed.ts` is now a fixture the tests and the local database's seed
+Issue #56 folded transfers into `public.transactions`: a move between two of
+the user's own accounts is two ordinary transactions sharing a
+`transfer_group_id`. **No record is session-local any more.** `domain/seed.ts` is now a fixture the tests and the local database's seed
 build from, not something the running app ever reads.
 
 That remains explicitly *not* a call for browser-local persistence. Anything

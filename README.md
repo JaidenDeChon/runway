@@ -1,7 +1,7 @@
 # Runway
 
 Runway is a personal cash-flow app: a shared shell for tracking accounts, recurring items,
-transfers, and whether you'll make it to your next payday, built with Nuxt 4, Vue 3, Tailwind 4
+transactions, and whether you'll make it to your next payday, built with Nuxt 4, Vue 3, Tailwind 4
 and shadcn-vue.
 
 ## Prerequisites

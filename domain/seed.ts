@@ -13,8 +13,9 @@
  */
 
 import type { IsoDate } from './dates'
+import { transferLegs } from './fixtures/transfer-legs'
 import { toMinorUnits } from './money'
-import type { Account, RecurringItem, RunwayData, Transfer } from './types'
+import type { Account, RecurringItem, RunwayData, Transaction } from './types'
 
 /** The design's "today". Real code takes today from the caller, never from here. */
 export const SEED_TODAY: IsoDate = '2026-08-15'
@@ -121,23 +122,21 @@ export const seedRecurringItems: readonly RecurringItem[] = [
   },
 ] as const
 
-export const seedTransfers: readonly Transfer[] = [
-  {
+export const seedTransactions: readonly Transaction[] = [
+  ...transferLegs({
     id: 'xfer-1',
-    fromAccountId: 'acct-checking',
-    toAccountId: 'acct-savings',
+    from: 'acct-checking',
+    to: 'acct-savings',
     amount: toMinorUnits(400),
     date: '2026-08-01',
-    createdAt: 1,
-  },
-  {
+  }),
+  ...transferLegs({
     id: 'xfer-2',
-    fromAccountId: 'acct-savings',
-    toAccountId: 'acct-checking',
+    from: 'acct-savings',
+    to: 'acct-checking',
     amount: toMinorUnits(150),
     date: '2026-07-18',
-    createdAt: 2,
-  },
+  }),
 ] as const
 
 /**
@@ -268,15 +267,14 @@ export const shortSeedRecurringItems: readonly RecurringItem[] = [
  * there should be one of those, and a household scraping the bottom of its
  * savings is the honest place for it.
  */
-export const shortSeedTransfers: readonly Transfer[] = [
-  {
+export const shortSeedTransactions: readonly Transaction[] = [
+  ...transferLegs({
     id: 'short-xfer-1',
-    fromAccountId: 'acct-short-savings',
-    toAccountId: 'acct-short-checking',
+    from: 'acct-short-savings',
+    to: 'acct-short-checking',
     amount: toMinorUnits(75),
     date: '2026-08-05',
-    createdAt: 1,
-  },
+  }),
 ] as const
 
 /** The short household. See `shortSeedAccounts` for what makes it short. */
@@ -284,7 +282,7 @@ export function createShortSeedData(): RunwayData {
   return {
     accounts: [...shortSeedAccounts],
     recurringItems: [...shortSeedRecurringItems],
-    transfers: [...shortSeedTransfers],
+    transactions: [...shortSeedTransactions],
     balanceHistory: [],
     monthlyDiscretionarySpend: toMinorUnits(620),
     safetyCushion: toMinorUnits(250),
@@ -297,7 +295,7 @@ export function createSeedData(): RunwayData {
   return {
     accounts: [...seedAccounts],
     recurringItems: [...seedRecurringItems],
-    transfers: [...seedTransfers],
+    transactions: [...seedTransactions],
     balanceHistory: [],
     monthlyDiscretionarySpend: toMinorUnits(1034),
     safetyCushion: toMinorUnits(600),
@@ -311,7 +309,7 @@ export function createEmptyData(): RunwayData {
   return {
     accounts: [],
     recurringItems: [],
-    transfers: [],
+    transactions: [],
     balanceHistory: [],
     monthlyDiscretionarySpend: 0,
     safetyCushion: toMinorUnits(600),

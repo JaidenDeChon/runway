@@ -1,6 +1,6 @@
 /**
  * Issue #105: the Plaid tables and the second caller of
- * `save_account_balances` (`supabase/migrations/20261218050000_plaid_phase_1.sql`).
+ * `save_account_balances` (`supabase/migrations/20261230010000_plaid_phase_1.sql`).
  *
  * Four claims, each proved at the data layer:
  *

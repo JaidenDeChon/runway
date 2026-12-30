@@ -76,24 +76,28 @@ describe('nextAccountColor', () => {
 })
 
 describe('deleteAccount', () => {
-  it('takes dependent items and transfers with it rather than orphaning them', () => {
+  it('takes dependent items and transactions with it rather than orphaning them', () => {
     const seeded = createSeedData()
     const result = deleteAccount(
       seeded.accounts,
       seeded.recurringItems,
-      seeded.transfers,
+      seeded.transactions,
       'acct-checking',
     )
     expect(result.accounts.map((entry) => entry.id)).toEqual(['acct-savings'])
     expect(result.recurringItems.every((entry) => entry.accountId !== 'acct-checking')).toBe(true)
-    expect(result.transfers).toEqual([])
+    // The other half of each transfer stays: savings really did receive it.
+    expect(result.transactions.map((entry) => entry.accountId)).toEqual([
+      'acct-savings',
+      'acct-savings',
+    ])
   })
 
   it('counts what would be lost, for the confirmation copy', () => {
     const seeded = createSeedData()
-    expect(countDependents(seeded.recurringItems, seeded.transfers, 'acct-savings')).toEqual({
+    expect(countDependents(seeded.recurringItems, seeded.transactions, 'acct-savings')).toEqual({
       items: 2,
-      transfers: 2,
+      transactions: 2,
     })
   })
 })

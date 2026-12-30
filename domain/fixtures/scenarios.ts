@@ -17,7 +17,8 @@ import { addDays, type IsoDate } from '../dates'
 import type { ProjectionWindow } from '../projection'
 import { project } from '../projection'
 import { createShortSeedData, SEED_TODAY } from '../seed'
-import type { Account, RecurringItem, RunwayData, Transfer } from '../types'
+import type { Account, RecurringItem, RunwayData, Transaction } from '../types'
+import { transferLegs } from './transfer-legs'
 
 export interface GoldenScenario {
   readonly name: string
@@ -67,7 +68,7 @@ const rule = (over: Partial<RecurringItem> & Pick<RecurringItem, 'id' | 'nextOcc
 const data = (over: Partial<RunwayData>): RunwayData => ({
   accounts: [],
   recurringItems: [],
-  transfers: [],
+  transactions: [],
   balanceHistory: [],
   monthlyDiscretionarySpend: 0,
   safetyCushion: 60_000,
@@ -146,23 +147,21 @@ const fiveAccountItems: readonly RecurringItem[] = [
   rule({ id: 'Premium', nextOccurrence: '2026-02-14', amount: 89_900, cadence: 'annual' }),
 ]
 
-const fiveAccountTransfers: readonly Transfer[] = [
-  {
+const fiveAccountTransactions: readonly Transaction[] = [
+  ...transferLegs({
     id: 'x1',
-    fromAccountId: 'checking',
-    toAccountId: 'savings',
+    from: 'checking',
+    to: 'savings',
     amount: 50_000,
     date: '2026-01-15',
-    createdAt: 1,
-  },
-  {
+  }),
+  ...transferLegs({
     id: 'x2',
-    fromAccountId: 'savings',
-    toAccountId: 'buffer',
+    from: 'savings',
+    to: 'buffer',
     amount: 25_000,
     date: '2026-02-20',
-    createdAt: 2,
-  },
+  }),
 ]
 
 export const GOLDEN_SCENARIOS: readonly GoldenScenario[] = [
@@ -247,7 +246,7 @@ export const GOLDEN_SCENARIOS: readonly GoldenScenario[] = [
     data: data({
       accounts: [...fiveAccounts],
       recurringItems: [...fiveAccountItems],
-      transfers: [...fiveAccountTransfers],
+      transactions: [...fiveAccountTransactions],
       monthlyDiscretionarySpend: 103_400,
     }),
     window: { start: '2026-01-01', end: '2026-03-31', verdictFrom: '2026-01-02' },

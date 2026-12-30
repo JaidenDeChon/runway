@@ -56,45 +56,13 @@ jobs:
         with:
           bun-version: 1.3.0
 
-      # Pinned to the version docs/database/local-development.md names. `supabase
-      # gen types` output varies between CLI versions, and the types check below
-      # compares against a file generated on a developer's machine — so when the
-      # documented local version moves, move this with it.
-      - uses: supabase/setup-cli@v3
-        with:
-          version: 2.122.0
-
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
       # `supabase start` applies every migration to an empty database and loads
       # the seed, so a migration that cannot apply from zero fails here.
-      #
-      # The excluded containers are the ones nothing under test touches. What
-      # stays is what the suite actually speaks to: postgres, kong (the API URL),
-      # gotrue (signInWithPassword) and postgrest. Dropping the rest is minutes
-      # of image pulls per run.
-      - name: Start the local Supabase stack
-        run: |
-          # `supabase start` ends with a banner listing the stack's publishable
-          # and secret keys. They are ephemeral local-stack credentials, worth
-          # nothing off the runner — but issue #5 requires that CI logs contain
-          # no tokens, and "it is only a local key" is how that requirement
-          # erodes. The banner is captured rather than printed; on failure it is
-          # echoed back with any key-shaped string redacted, so a stack that
-          # will not come up is still diagnosable.
-          set -o pipefail
-          if ! supabase start \
-            -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,mailpit,storage-api,realtime \
-            > supabase-start.log 2>&1; then
-            sed -E \
-              -e 's/sb_(publishable|secret)_[A-Za-z0-9_-]+/<redacted>/g' \
-              -e 's/eyJ[A-Za-z0-9._-]{10,}/<redacted>/g' \
-              -e 's#postgresql://[^[:space:]]+#<redacted>#g' \
-              supabase-start.log
-            exit 1
-          fi
-          echo 'Local Supabase stack is up.'
+      - name: Local Supabase stack
+        uses: ./.github/actions/local-supabase
 
       # shared/supabase/database.types.ts is generated and committed. If it no
       # longer matches what the migrations produce, every consumer is typed
@@ -140,11 +108,6 @@ jobs:
         with:
           bun-version: 1.3.0
 
-      # Same pin as the `database` job — see the note there.
-      - uses: supabase/setup-cli@v3
-        with:
-          version: 2.122.0
-
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
@@ -155,48 +118,12 @@ jobs:
         run: bun run test:e2e:install
 
       # The authenticated-session fixture signs in against the local GoTrue and
-      # seeds through PostgREST, so the stack has to be up even though the app
-      # does not read it yet. Same trimmed container set as the `database` job.
-      - name: Start the local Supabase stack
-        run: |
-          # `supabase start` ends with a banner listing the stack's publishable
-          # and secret keys. They are ephemeral local-stack credentials, worth
-          # nothing off the runner — but issue #5 requires that CI logs contain
-          # no tokens, and "it is only a local key" is how that requirement
-          # erodes. The banner is captured rather than printed; on failure it is
-          # echoed back with any key-shaped string redacted, so a stack that
-          # will not come up is still diagnosable.
-          set -o pipefail
-          if ! supabase start \
-            -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,mailpit,storage-api,realtime \
-            > supabase-start.log 2>&1; then
-            sed -E \
-              -e 's/sb_(publishable|secret)_[A-Za-z0-9_-]+/<redacted>/g' \
-              -e 's/eyJ[A-Za-z0-9._-]{10,}/<redacted>/g' \
-              -e 's#postgresql://[^[:space:]]+#<redacted>#g' \
-              supabase-start.log
-            exit 1
-          fi
-          echo 'Local Supabase stack is up.'
-
-      # The app requires Supabase to render anything at all now that every route
-      # is behind sign-in, so the preview server needs the local stack's URL and
-      # publishable key. They are read from `supabase status` and written
-      # straight into $GITHUB_ENV without ever being echoed; `add-mask` covers
-      # the case where a later step prints one by accident. These are ephemeral
-      # local-stack credentials, worth nothing off the runner — and "it is only
-      # a local key" is exactly how the no-tokens-in-CI-logs rule erodes, so
-      # they are handled as though they mattered.
-      - name: Point the app at the local stack
-        run: |
-          set -o pipefail
-          eval "$(supabase status -o env | sed -E 's/^/export /')"
-          echo "::add-mask::${ANON_KEY:-$PUBLISHABLE_KEY}"
-          {
-            echo "NUXT_PUBLIC_SUPABASE_URL=${API_URL}"
-            echo "NUXT_PUBLIC_SUPABASE_ANON_KEY=${ANON_KEY:-$PUBLISHABLE_KEY}"
-          } >> "$GITHUB_ENV"
-          echo 'The preview server is pointed at the local stack.'
+      # seeds through PostgREST, and the preview server needs the same stack's
+      # URL and key to render any route.
+      - name: Local Supabase stack
+        uses: ./.github/actions/local-supabase
+        with:
+          configure-app: "true"
 
       # Built here rather than inside Playwright's `webServer` command, so that
       # a compile error is reported as a failed build step instead of as a

@@ -158,6 +158,12 @@ list Card, since the item list is the whole page.
   recomputes immediately from the new next-occurrence date.
 - **Delete** — visible only when editing. Removes the item and closes immediately, with **no
   confirmation and no undo**. Needs a decision before build.
+- **Move to another account** (issue #69, not in the export) — the Account Select is read-only on an
+  existing item. A full-width outline button under it swaps the editor to a "Move <name>" step with
+  the new account, the date it starts (the next occurrence by default, never before today) and a line
+  saying which occurrence is the first to move. "Back" returns to the form. The button is disabled,
+  with the reason under it, when there is no other account, the item has ended, or the form has
+  unsaved edits.
 - **Empty name** — Save is not disabled; it simply does nothing. Needs real validation (see Open
   questions).
 

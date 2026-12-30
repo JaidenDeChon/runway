@@ -177,7 +177,7 @@ describe('the zero state', () => {
   it('is genuinely empty — nothing to project from', () => {
     expect(data.accounts).toEqual([])
     expect(data.recurringItems).toEqual([])
-    expect(data.transfers).toEqual([])
+    expect(data.transactions).toEqual([])
   })
 
   it('spends nothing, because the user has not said what they spend yet', () => {

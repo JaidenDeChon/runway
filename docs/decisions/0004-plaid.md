@@ -310,6 +310,9 @@ briefs for Claude Design are in `docs/design/_briefs/`.
 - **#26 is delivered by phase 3** and closes when that phase lands.
 - **#56 moves into phase 2.** Card payments make it necessary now:
   without transfers, linking a credit card counts its spending twice.
+  *Update, 2026-12-29:* its storage half landed ahead of phase 2, as
+  `public.transactions` (`docs/database/schema.md`). The recurring `transfer`
+  kind and everything Plaid-specific are still phase 2's.
 - **#22 (CSV/OFX import) is no longer the automation story.** It still has
   a use, for an institution Plaid cannot reach, and because Plaid stays at
   the edge it would feed the same transactions model. Its priority is the

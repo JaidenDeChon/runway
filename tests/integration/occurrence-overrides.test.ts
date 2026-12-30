@@ -10,12 +10,13 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { desiredOccurrences, materializationWindow } from '~~/domain/materialization'
+import { materializationWindow } from '~~/domain/materialization'
 import { toMinorUnits } from '~~/domain/money'
 import type { RecurringItem } from '~~/domain/types'
 import { type AuthContext, secondUserContext } from '../support/auth'
 import { LOCAL_STACK } from '../support/database'
 import { removeFixtures, seedHousehold } from '../support/fixtures'
+import { regenerate } from '../support/regenerate'
 
 const LABEL = 'occurrence-overrides'
 const TODAY = '2026-09-03'
@@ -45,25 +46,6 @@ async function occurrenceAt(
     .maybeSingle()
   if (error) throw new Error(`could not read the occurrence: ${error.message}`)
   return data
-}
-
-async function regenerate(
-  context: AuthContext,
-  ruleIds: readonly string[],
-  window: { start: string; end: string },
-  items: readonly RecurringItem[],
-): Promise<{ upserted: number; deleted: number }> {
-  const desired = desiredOccurrences(items, window)
-  const { data, error } = await context.client.rpc('regenerate_occurrences', {
-    p_rule_ids: [...ruleIds],
-    p_window_start: window.start,
-    p_window_end: window.end,
-    p_occurrence_rule_ids: desired.map((d) => d.ruleId),
-    p_occurrence_dates: desired.map((d) => d.date),
-    p_occurrence_amount_cents: desired.map((d) => d.amount),
-  })
-  if (error) throw new Error(`regenerate_occurrences failed: ${error.message}`)
-  return data?.[0] ?? { upserted: 0, deleted: 0 }
 }
 
 const baseItem = (id: string, over: Partial<RecurringItem> = {}): RecurringItem => ({
