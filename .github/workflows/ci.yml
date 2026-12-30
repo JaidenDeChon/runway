@@ -86,7 +86,7 @@ jobs:
       # nothing checked. See tests/support/global-setup.ts.
       - name: Full test suite (unit + integration, nothing skipped)
         env:
-          RUNWAY_RLS_REQUIRE_STACK: '1'
+          RUNWAY_RLS_REQUIRE_STACK: "1"
         run: bun run test
 
       # Deliberately NOT `supabase status`: it prints the stack's keys and its
@@ -99,12 +99,7 @@ jobs:
 
   e2e:
     name: E2E (Playwright)
-    # Pinned, not ubuntu-latest: ubuntu-latest moved to 26.04, and the pinned
-    # Playwright (1.56.0) refuses to install Chromium there ("Playwright does
-    # not support chromium on ubuntu26.04-x64"), so no test ever ran. Move this
-    # back to ubuntu-latest in the same change that raises @playwright/test to
-    # a release that supports 26.04.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
@@ -151,7 +146,7 @@ jobs:
       # green having checked no session at all.
       - name: E2E tests
         env:
-          RUNWAY_RLS_REQUIRE_STACK: '1'
+          RUNWAY_RLS_REQUIRE_STACK: "1"
           RUNWAY_E2E_SERVER_COMMAND: bun run preview
         run: bun run test:e2e
 
@@ -198,5 +193,5 @@ jobs:
           scanners: vuln,secret
           severity: CRITICAL,HIGH
           ignore-unfixed: true
-          exit-code: '1'
+          exit-code: "1"
           format: table
