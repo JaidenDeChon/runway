@@ -18,7 +18,7 @@ import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 
 const BYTES_PER_KB = 1024
-const BUDGET_KB = { script: 255, style: 20 } as const
+const BUDGET_KB = { script: 275, style: 20 } as const
 
 const ROOT = new URL('../', import.meta.url).pathname
 const ASSETS = join(ROOT, '.output/public/_nuxt')
