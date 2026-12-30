@@ -35,8 +35,7 @@ export interface PlaidWebhookKey {
 }
 
 export type WebhookVerification =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly reason: WebhookRejection }
+  { readonly ok: true } | { readonly ok: false; readonly reason: WebhookRejection }
 
 export type WebhookRejection =
   | 'missing-signature'

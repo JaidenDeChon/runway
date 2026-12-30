@@ -63,8 +63,7 @@ export function readingCentsFor(account: PlaidAccountLike): number | null {
 }
 
 export type Linkability =
-  | { readonly linkable: true }
-  | { readonly linkable: false; readonly reason: string }
+  { readonly linkable: true } | { readonly linkable: false; readonly reason: string }
 
 /**
  * Runway has no currency field, so only US dollar accounts can be linked.

@@ -13,8 +13,7 @@
 import { ACCOUNT_COLORS, type AccountColor } from '../../../domain/types'
 
 export type Parsed<T> =
-  | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly message: string }
+  { readonly ok: true; readonly value: T } | { readonly ok: false; readonly message: string }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const ACCOUNT_NAME_MAX = 80

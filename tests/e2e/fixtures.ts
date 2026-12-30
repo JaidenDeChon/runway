@@ -463,7 +463,14 @@ export async function clickUntil(
   target: import('@playwright/test').Locator,
   consequence: import('@playwright/test').Locator,
 ): Promise<void> {
+  // A dialog keeps its place on screen while its closing animation plays, and
+  // the page behind it can be reached again as soon as that animation starts.
+  // Counted as visible, a dialog on its way out would pass for one just opened.
+  const closingDialog = consequence.and(
+    target.page().locator('[role="dialog"][data-state="closed"]'),
+  )
   await expect(async () => {
+    await expect(closingDialog).toHaveCount(0, { timeout: 1_000 })
     // Checked before clicking, not after. Once the consequence is on screen the
     // target has often gone with it — a step advanced, a dialog replaced the
     // row — and clicking again would block waiting for an element that is
