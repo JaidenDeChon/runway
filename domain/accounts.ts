@@ -10,7 +10,7 @@
 import type { IsoDate } from './dates'
 import { compareDates, daysBetween } from './dates'
 import type { MinorUnits } from './money'
-import type { Account, AccountColor, RecurringItem, Transfer } from './types'
+import type { Account, AccountColor, RecurringItem, Transaction } from './types'
 import { ACCOUNT_COLORS } from './types'
 
 /**
@@ -51,7 +51,7 @@ export function nextAccountColor(accounts: readonly Account[]): AccountColor {
 export interface DeleteAccountResult {
   readonly accounts: readonly Account[]
   readonly recurringItems: readonly RecurringItem[]
-  readonly transfers: readonly Transfer[]
+  readonly transactions: readonly Transaction[]
 }
 
 /**
@@ -60,8 +60,9 @@ export interface DeleteAccountResult {
  * The app no longer offers this — the accounts screen archives instead of
  * deleting, so history survives (see `archiveAccount`). This stays because it
  * is pure, tested, and it is the shape of the cascade the *database* still
- * performs if a row is ever hard-deleted; #8 and #9 will need exactly this
- * when rules and transfers move onto Supabase.
+ * performs if a row is ever hard-deleted. That includes
+ * leaving the other half of a transfer in place: the account that remains
+ * really did pay or receive it.
  *
  * The design leaves the cascade unspecified. Orphaning is the one option that
  * is definitely wrong — a recurring item with a dangling `accountId` would keep
@@ -71,29 +72,25 @@ export interface DeleteAccountResult {
 export function deleteAccount(
   accounts: readonly Account[],
   recurringItems: readonly RecurringItem[],
-  transfers: readonly Transfer[],
+  transactions: readonly Transaction[],
   accountId: string,
 ): DeleteAccountResult {
   return {
     accounts: accounts.filter((account) => account.id !== accountId),
     recurringItems: recurringItems.filter((item) => item.accountId !== accountId),
-    transfers: transfers.filter(
-      (transfer) => transfer.fromAccountId !== accountId && transfer.toAccountId !== accountId,
-    ),
+    transactions: transactions.filter((transaction) => transaction.accountId !== accountId),
   }
 }
 
 /** What deleting `accountId` would take with it, for the confirmation copy. */
 export function countDependents(
   recurringItems: readonly RecurringItem[],
-  transfers: readonly Transfer[],
+  transactions: readonly Transaction[],
   accountId: string,
-): { readonly items: number; readonly transfers: number } {
+): { readonly items: number; readonly transactions: number } {
   return {
     items: recurringItems.filter((item) => item.accountId === accountId).length,
-    transfers: transfers.filter(
-      (transfer) => transfer.fromAccountId === accountId || transfer.toAccountId === accountId,
-    ).length,
+    transactions: transactions.filter((transaction) => transaction.accountId === accountId).length,
   }
 }
 

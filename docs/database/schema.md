@@ -1,7 +1,8 @@
 # Database — core domain schema
 
-This document describes the five tables issue #3 added to `public`:
-`accounts`, `recurring_rules`, `occurrences`, `transfers`, `user_settings`.
+This document describes the domain tables in `public`: `accounts`,
+`recurring_rules`, `occurrences`, `user_settings` (issue #3), `transactions`
+(issue #56), and the smaller ones added since.
 `shared/supabase/database.types.ts` is **generated** from this schema by
 `bun run db:types` — this file is the description, that file is the source of
 truth for TypeScript. If they disagree, regenerate the types; never hand-edit
@@ -19,7 +20,7 @@ erDiagram
     auth_users ||--|| user_settings : has
     accounts ||--o{ recurring_rules : funds
     accounts ||--o{ occurrences : "posts to"
-    accounts ||--o{ transfers : "from / to"
+    accounts ||--o{ transactions : "moves on"
     accounts |o--o{ user_settings : "discretionary source"
     recurring_rules ||--o{ occurrences : materializes
 ```
@@ -100,17 +101,20 @@ month" is out of scope, by the issue's own words.
 
 `unique (rule_id, projected_date)` is the natural key regeneration upserts on.
 
-### `transfers`
+### `transactions`
 
 | column | type | notes |
 |---|---|---|
 | `id` | `uuid` | PK |
-| `user_id`, `from_account_id` / `to_account_id` | `uuid` | composite FKs → `accounts (user_id, id)`, cascade delete |
-| `amount_cents` | `bigint` | positive; `check` rejects `<= 0` |
-| `occurs_on` | `date` | |
+| `user_id`, `account_id` | `uuid` | composite FK → `accounts (user_id, id)`, cascade delete |
+| `occurred_on` | `date` | the calendar day it happened |
+| `amount_cents` | `bigint` | signed: money in positive, money out negative; `check` rejects `0` |
+| `description` | `text` | 1–200 chars |
+| `transfer_group_id` | `uuid`, nullable | shared by the two halves of a transfer, null otherwise |
 
-`from_account_id <> to_account_id` is a `check` constraint. One row, one
-positive amount — see [One row, not two legs](#one-row-not-two-legs).
+Two partial unique indexes keep a group to at most one half per direction and
+one per account — see [Two transactions, not a
+transfer](#two-transactions-not-a-transfer).
 
 ### `user_settings`
 
@@ -208,59 +212,45 @@ leave every existing occurrence pointing at the old account with no error, and
 the projection would bill the wrong account while the rule read correctly. With
 it, that reassignment is rejected while occurrences exist. Moving a rule between
 accounts is a rule split, the same shape as apply-to-future: close the old rule,
-open a new one on the new account.
+open a new one on the new account. See
+[Moving a rule between accounts](#moving-a-rule-between-accounts).
 
-Issue #9's regeneration makes this reachable on the very first save of any
-rule — before it, no app-created rule ever had an occurrence, so the
-rejection was theoretical. `RecurringItemEditor.vue` now disables the Account
-control while editing an existing rule rather than offering an action the
-data model has always forbidden; `useRunwayData.ts`'s `saveRecurringItem`
-still distinguishes the `23503` (`foreign_key_violation`) error as defence in
-depth, for anything that reaches the write some other way. Moving an item
-between accounts is unimplemented — it would be this same rule-split shape —
-and belongs to its own issue, not this one.
+Regeneration gives every rule occurrences from its first save, so the rejection
+is reachable at once. `RecurringItemEditor.vue` keeps the Account control
+read-only on an existing rule and offers the move as its own step.
+`useRunwayData.ts`'s `saveRecurringItem` still tells a `23503`
+(`foreign_key_violation`) apart from a connection failure, for anything that
+reaches the write some other way.
 
 This is the schema's general stance — an invariant a reader has to remember is
 not an invariant. Everything else here is structural, and the one denormalized
 value is too.
 
-### One row, not two legs
+### Two transactions, not a transfer
 
-**Settled 2026-08-20.** Issue #3 worded transfers as "two linked legs that net
-to zero"; this is the deliberate departure, confirmed rather than assumed.
+**Settled by issue #56; replaces "one row, not two legs" (2026-08-20).**
+Transfers used to be a table of their own, one row per pair, because there was
+no general transaction table to tag. There is one now.
 
-A transfer is one row — `from_account_id`, `to_account_id`, one positive
-`amount_cents` — rather than a parent row plus two signed leg rows. Net-zero
-is structural: there is exactly one amount, and the two legs are derived from
-it at read time. "Exactly two legs that sum to zero" is not expressible as a
-table constraint on a two-row design without a deferred constraint or a
-trigger, and is violable between statements even then.
+Runway never moves money. It observes that some left one account and arrived in
+another, which is two events on two accounts, and that is also how a bank file
+or feed reports them. Storing them that way leaves one path through the
+projection, one thing for an import to write and one thing for reconciliation
+(#26) to match.
 
-What settled it is what a transfer *is* here. Runway never moves money — it
-does not connect to a bank, initiate an ACH, or make anything happen. A
-transfer is a **classification**: the user telling Runway that an outflow from
-one of their accounts and an inflow to another are the same event, so the
-projection must not read it as spending on one side or income on the other.
-That is a single fact about a single event, and a single fact belongs in a
-single row. Two rows would be two facts that can disagree.
+`transfer_group_id` keeps the pairing, so a screen can still say "to Savings"
+and spending can still leave transfers out. **The projection never reads it.**
+Two equal and opposite amounts on one day cancel on the combined line whether or
+not anything knows they are related.
 
-The classification has nowhere else to live today: there is no general
-transaction table to tag. `occurrences` are rule-derived bill and income rows,
-and a transfer is neither. So `transfers` being its own table *is* the tag, and
-keeping it separate is what keeps the projection balance-neutral by
-construction rather than by a filter somebody has to remember to apply.
+What the old table guaranteed by shape, two indexes guarantee here: a group has
+at most one row out and one row in, on two different accounts. That the two
+amounts are equal is not enforced, because a fee can land on one side. Nor is it
+enforced that both halves exist: deleting an account takes its own half and
+leaves the other, which still really happened.
 
-`domain/types.ts`'s `Transfer` made the same call, for the same reason — "the
-pair can never drift apart." The transfers screen agreed, before it was
-removed (`8ae4b88`, UI-only — this table, its RLS and `domain/transfers.ts`
-were untouched): one list row per transfer, one from-swatch → arrow →
-to-swatch, one "Transfer" badge — the design followed the one-row shape
-because the shape is real, not the other way around.
-
-If a leg ever needs independent state (one side cleared, the other still
-pending), that is reconciliation — and it arrives with imported bank
-transactions, which is when a general transaction table exists to hold it. Out
-of scope here.
+`20261229190000_transactions.sql` moved every `transfers` row across, using its
+id as the group id, checked each pair, and dropped the table.
 
 ### A set of days, not a longer enum
 
@@ -584,12 +574,50 @@ Same `security invoker` / `user_id` / `PTxyz` posture as the two functions
 above: `PT400` for a non-positive amount, `PT404` for a foreign or unknown
 rule id, `PT409` when `p_effective_from` falls after the rule's own `ends_on`.
 
+### Moving a rule between accounts
+
+`public.move_recurring_rule(p_rule_id, p_account_id, p_effective_from)`
+(`supabase/migrations/20261229180000_move_recurring_rule.sql`, issue #69) is the
+other rule split. A move changes which account money leaves, never what is
+projected, so it differs from `split_recurring_rule` in two ways:
+
+- **The successor keeps the closed rule's `anchor_date`** and gains
+  `starts_on = p_effective_from`; the closed rule gets
+  `ends_on = p_effective_from - 1`. Both rules expand the same date series and
+  the bounds cut it in two, so there is no gap or duplicate for any date the
+  user picks, including one that isn't an occurrence. Re-anchoring would shift a
+  biweekly rule's phase and turn "the 31st" into "the 28th" for a move in
+  February.
+- **Hand-edited occurrences on or after the date are copied to the successor**
+  (`is_overridden`, still `projected`). The originals stay on the closed rule as
+  inert history, the same as after an amount split. Without the copy, a move
+  would silently drop the edit from the forecast.
+
+| rule | `account_id` | `anchor_date` | `starts_on` | `ends_on` |
+|---|---|---|---|---|
+| Rent (closed) | Checking | `2026-08-01` | `null` | `2026-09-30` |
+| Rent (moved from `2026-10-01`) | Savings | `2026-08-01` | `2026-10-01` | `null` |
+
+When nothing precedes the date, the whole rule moves: the successor takes over
+the original `starts_on`, the old rule is deleted, and `closed_rule_id` comes
+back null. That is refused with `PT409` if the rule has a settled occurrence,
+because deleting the rule would delete that record. `app/lib/recurring-item-move.ts`
+`moveSplitDate` widens a date to the rule's start when the rule has never
+occurred before it, so the database is not left with a closed rule that never
+produced anything.
+
+Codes: `PT400` when the rule is already on that account; `PT404` for a foreign,
+unknown or archived account, or a foreign or unknown rule; `PT409` for a date
+after the rule's `ends_on`. The client refuses a date before today, because the
+database has no notion of the user's calendar day. The client regenerates both
+rules afterwards, as for any split.
+
 ### Archiving, not deleting
 
 Issue #7 gives the accounts screen a destructive action, and it is **Archive**,
 not delete: `accounts.archived_on` records the calendar day an account stopped
 being active, and nothing that referenced it — its rules, their occurrences,
-its transfer legs — is touched. `accountName(id)` still resolves for an
+its transactions — is touched. `accountName(id)` still resolves for an
 archived account, and its history is exactly as queryable as it was.
 
 An archived account is required to hold no discretionary designation, because
@@ -659,8 +687,9 @@ The table `domain/*` code should consult when wiring a store to this schema:
 | `Account.archivedOn` | `accounts.archived_on` | `null` maps to **absent**, not to `archivedOn: undefined` — see [Archiving, not deleting](#archiving-not-deleting) |
 | `RecurringItem.nextOccurrence` | `recurring_rules.anchor_date` | **names differ deliberately**: the domain expands backwards from it too (to fill a chart's look-back), so it is an anchor, not a "next" — but never *before* it, since it is the rule's first occurrence |
 | `RecurringItem.daysOfMonth` / `.daysOfWeek` | `recurring_rules.days_of_month` / `.days_of_week` | same numbering on both sides, `-1` = month end, ISO weekdays. Optional in the domain, nullable here — both mean "the day the anchor names" |
-| `Transfer.date` | `transfers.occurs_on` | |
-| `Transfer.createdAt` | `transfers.created_at` | epoch ms at the mapping edge; only ever a same-day tie-breaker |
+| `Transaction.date` | `transactions.occurred_on` | |
+| `Transaction.amount` | `transactions.amount_cents` | signed on both sides |
+| `Transaction.transferGroupId` | `transactions.transfer_group_id` | `null` maps to **absent** |
 | `RunwayData.safetyCushion` | `user_settings.cushion_cents` | |
 | `RunwayData.timeZone` | `user_settings.time_zone` | an override, not the effective zone. `app/composables/useTimeZone.ts` resolves `override ?? device ?? UTC` |
 | `RunwayData.monthlyDiscretionarySpend` | `user_settings.monthly_discretionary_cents` | carried across unconverted; the engine divides it by the length of each month — see `domain/discretionary.ts` |
@@ -678,7 +707,7 @@ it. The negative control specifically needs a table whose policies can be
 loosened and restored mid-suite; doing that to `accounts` would mean mutating
 a real domain table's policy set while other assertions run against it in the
 same file. One inert, content-free fixture table is far cheaper than
-rewriting four files. `tests/rls/domain-tables.test.ts` covers the five
+rewriting four files. `tests/rls/domain-tables.test.ts` covers the
 domain tables directly and is not a replacement for the fixture suite.
 
 ## Deliberately absent
@@ -689,8 +718,6 @@ domain tables directly and is not a replacement for the fixture suite.
 - Multi-currency.
 - One-off occurrences without a rule: `occurrences.rule_id` is `not null`.
   Dropping that constraint is a one-line forward migration, when imports land.
-- A `transfer_legs` view. Two legs are a projection-time property of one row
-  — see [One row, not two legs](#one-row-not-two-legs) — not a second table.
 
 ## See also
 

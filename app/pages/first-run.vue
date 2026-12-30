@@ -31,17 +31,8 @@ import type { Cadence, RecurringKind } from '~~/domain/types'
 definePageMeta({ layout: 'onboarding' })
 useHead({ title: 'Welcome - Runway' })
 
-const { accounts, saveAccount, saveRecurringItem, clearRecords } = useRunwayData()
+const { accounts, saveAccount, saveRecurringItem } = useRunwayData()
 const today = useToday()
-
-// Drops any stale session-local transfers left over from a previous visit
-// — see `useRunwayData.clearRecords`. Recurring items are real rows now
-// (issue #8) and this no longer touches them: a returning user's items are
-// their real data, not seeded state to reset, and `itemId` below already
-// makes the recurring-item step idempotent (a repeat "Continue" upserts the
-// same row instead of creating a second one) without needing a blank slate
-// here. Never deletes a database account either, for the same reason.
-clearRecords()
 
 type Step = 'account' | 'item' | 'done'
 const step = ref<Step>('account')

@@ -8,6 +8,7 @@ import {
   dateProblem,
   daySetHint,
   daySetKind,
+  isRecurringItemFormDirty,
   isRecurringItemFormValid,
   normalizeDaySet,
   ordinal,
@@ -159,6 +160,31 @@ describe('seedRecurringItemForm', () => {
     const { form } = seedRecurringItemForm(semiMonthly, { today: TODAY, firstAccountId: 'acct-1' })
     form.daysOfMonth.push(20)
     expect(semiMonthly.daysOfMonth).toEqual([1, 15])
+  })
+})
+
+describe('isRecurringItemFormDirty', () => {
+  const seed = () =>
+    seedRecurringItemForm(semiMonthly, { today: TODAY, firstAccountId: 'acct-1' }).form
+
+  it('is clean for a form nobody touched', () => {
+    expect(isRecurringItemFormDirty(seed(), seed())).toBe(false)
+  })
+
+  it('does not care what order the fields were assigned in', () => {
+    const reordered = Object.fromEntries(Object.entries(seed()).reverse())
+    expect(isRecurringItemFormDirty(reordered as unknown as RecurringItemForm, seed())).toBe(false)
+  })
+
+  it('is dirty after a scalar or a day-set edit, and clean again once undone', () => {
+    const form = seed()
+    form.name = 'Something else'
+    expect(isRecurringItemFormDirty(form, seed())).toBe(true)
+    form.name = seed().name
+    form.daysOfMonth.push(20)
+    expect(isRecurringItemFormDirty(form, seed())).toBe(true)
+    form.daysOfMonth.pop()
+    expect(isRecurringItemFormDirty(form, seed())).toBe(false)
   })
 })
 

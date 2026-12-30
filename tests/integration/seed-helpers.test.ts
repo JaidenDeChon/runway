@@ -8,7 +8,7 @@
  *
  * 1. **The fixtures are the domain's own.** The household written here is
  *    `createSeedData()` from `domain/seed.ts`: the same accounts, rules and
- *    transfers the app renders and the design specs quote figures from. A
+ *    transactions the app renders and the design specs quote figures from. A
  *    fixture invented for the test would drift from what the product means by
  *    an account, silently, and every assertion built on it would drift with it.
  *
@@ -49,7 +49,7 @@ describe.skipIf(LOCAL_STACK === null)('the seed helpers', () => {
       label: LABEL,
       accounts: HOUSEHOLD.accounts,
       recurringItems: HOUSEHOLD.recurringItems,
-      transfers: HOUSEHOLD.transfers,
+      transactions: HOUSEHOLD.transactions,
       materializeOccurrences: WINDOW,
     })
   })
@@ -59,10 +59,10 @@ describe.skipIf(LOCAL_STACK === null)('the seed helpers', () => {
     await removeFixtures(LABEL)
   })
 
-  it('writes every account, rule and transfer the domain fixture describes', () => {
+  it('writes every account, rule and transaction the domain fixture describes', () => {
     expect(seeded.accountIds.size).toBe(HOUSEHOLD.accounts.length)
     expect(seeded.ruleIds.size).toBe(HOUSEHOLD.recurringItems.length)
-    expect(seeded.transferIds).toHaveLength(HOUSEHOLD.transfers.length)
+    expect(seeded.transactionIds).toHaveLength(HOUSEHOLD.transactions.length)
     // Not a vacuous fixture — `createSeedData()` is a real household.
     expect(seeded.accountIds.size).toBeGreaterThan(0)
     expect(seeded.ruleIds.size).toBeGreaterThan(0)

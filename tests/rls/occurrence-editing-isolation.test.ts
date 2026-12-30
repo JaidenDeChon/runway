@@ -1,6 +1,6 @@
 /**
- * AC-A3 — `override_occurrence`, `revert_occurrence` and `split_recurring_rule`
- * (issue #15) cannot touch another user's rule or occurrence, no matter what
+ * AC-A3 — `override_occurrence`, `revert_occurrence`, `split_recurring_rule`
+ * (issue #15) and `move_recurring_rule` (issue #69) cannot touch another user's rule or occurrence, no matter what
  * id a caller names, and each returns an *error* rather than a silent no-op.
  *
  * Modelled on `tests/rls/occurrence-regeneration.test.ts`: probe rows are
@@ -84,6 +84,7 @@ describe.skipIf(LOCAL_STACK === null)('occurrence-editing RPCs cross-user isolat
   let contextB: AuthContext
   let contextA: AuthContext
   let bRuleId: string
+  let bAccountId: string
   let bProjectedDate: string
   let bProbeBefore: OccurrenceProbe
   let bRuleBefore: { name: string; ends_on: string | null }
@@ -121,6 +122,7 @@ describe.skipIf(LOCAL_STACK === null)('occurrence-editing RPCs cross-user isolat
       materializeOccurrences: { start: '2026-06-01', end: '2026-12-31' },
     })
     bRuleId = household.ruleIds.get('rule') as string
+    bAccountId = household.accountIds.get('a') as string
 
     bProbeBefore = await readOccurrence(bRuleId, bProjectedDate)
     bRuleBefore = await readRule(bRuleId)
@@ -183,6 +185,53 @@ describe.skipIf(LOCAL_STACK === null)('occurrence-editing RPCs cross-user isolat
     expect(await countRulesNamed(ruleName)).toBe(1)
     const ruleAfter = await readRule(bRuleId)
     expect(ruleAfter.ends_on).toBe(bRuleBefore.ends_on)
+  })
+
+  it("A calling move_recurring_rule is rejected with PT404 for B's rule and for B's account, and nothing changes", async () => {
+    const household = await seedHousehold(contextA, {
+      label: LABEL,
+      accounts: [
+        {
+          id: 'mover',
+          name: 'A moving account',
+          balance: toMinorUnits(500),
+          balanceAsOf: TODAY,
+          color: 'chart-3',
+          isDiscretionarySource: false,
+        },
+      ],
+      recurringItems: [
+        {
+          id: 'mover-rule',
+          name: 'A moving rule',
+          kind: 'bill',
+          amount: toMinorUnits(100),
+          cadence: 'monthly',
+          accountId: 'mover',
+          nextOccurrence: '2026-08-05',
+          isVariable: false,
+        },
+      ],
+    })
+    const ownAccountId = household.accountIds.get('mover') as string
+    const ownRuleId = household.ruleIds.get('mover-rule') as string
+
+    const foreignRule = await contextA.client.rpc('move_recurring_rule', {
+      p_rule_id: bRuleId,
+      p_account_id: ownAccountId,
+      p_effective_from: '2026-10-01',
+    })
+    expect(foreignRule.error?.code).toBe('PT404')
+    expect((await readRule(bRuleId)).ends_on).toBe(bRuleBefore.ends_on)
+
+    const foreignAccount = await contextA.client.rpc('move_recurring_rule', {
+      p_rule_id: ownRuleId,
+      p_account_id: bAccountId,
+      p_effective_from: '2026-10-01',
+    })
+    expect(foreignAccount.error?.code).toBe('PT404')
+    expect((await readRule(ownRuleId)).ends_on).toBeNull()
+    expect(await countRulesNamed('fixture:occurrence-editing-isolation:A moving rule')).toBe(1)
   })
 
   it('A calling all three with its own rule and a materialized occurrence succeeds — proving isolation, not a broken function', async () => {

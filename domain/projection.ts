@@ -234,8 +234,8 @@ export function occurrencesIn(data: RunwayData, window: ProjectionWindow): Occur
 }
 
 /**
- * Per-account, per-day balance deltas: recurring occurrences, both legs of
- * every transfer, and the flat discretionary drain.
+ * Per-account, per-day balance deltas: recurring occurrences, transactions and
+ * the flat discretionary drain.
  */
 function buildDeltas(
   data: RunwayData,
@@ -243,7 +243,6 @@ function buildDeltas(
   days: readonly IsoDate[],
   occurrences: readonly Occurrence[],
 ): Map<string, Map<IsoDate, MinorUnits>> {
-  const included = new Set(accounts.map((account) => account.id))
   const deltas = new Map<string, Map<IsoDate, MinorUnits>>()
   for (const account of accounts) deltas.set(account.id, new Map())
 
@@ -256,16 +255,10 @@ function buildDeltas(
   for (const occurrence of occurrences)
     add(occurrence.accountId, occurrence.date, occurrence.amount)
 
-  // A transfer is balance-neutral by construction: the two legs are equal and
-  // opposite and are written from one record, so the combined series cannot
-  // move even if only one side of the pair is in view.
-  for (const transfer of data.transfers) {
-    if (compareDates(transfer.date, days[0] ?? transfer.date) < 0) continue
-    if (included.has(transfer.fromAccountId))
-      add(transfer.fromAccountId, transfer.date, -transfer.amount)
-    if (included.has(transfer.toAccountId))
-      add(transfer.toAccountId, transfer.date, transfer.amount)
-  }
+  // Whether two of these are halves of one transfer makes no difference here:
+  // equal and opposite amounts on one day cancel on the combined line anyway.
+  for (const transaction of data.transactions)
+    add(transaction.accountId, transaction.date, transaction.amount)
 
   // Divided by the length of the month each day falls in, so a month costs
   // exactly what the user said it costs — see `domain/discretionary.ts`.

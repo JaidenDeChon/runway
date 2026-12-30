@@ -23,6 +23,7 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { transferLegs } from '~~/domain/fixtures/transfer-legs'
 import { type AuthContext, secondUserContext } from '../support/auth'
 import { adminSql, LOCAL_STACK } from '../support/database'
 import { fixtureName, removeFixtures, seedHousehold } from '../support/fixtures'
@@ -158,21 +159,18 @@ describe.skipIf(LOCAL_STACK === null)(
             isVariable: false,
           },
         ],
-        transfers: [
-          {
-            id: 'xfer-history',
-            fromAccountId: 'acct-history',
-            toAccountId: 'acct-history-other',
-            amount: 2_000,
-            date: '2026-07-10',
-            createdAt: 0,
-          },
-        ],
+        transactions: transferLegs({
+          id: 'xfer-history',
+          from: 'acct-history',
+          to: 'acct-history-other',
+          amount: 2_000,
+          date: '2026-07-10',
+        }),
       })
       const accountId = household.accountIds.get('acct-history')
       const ruleId = household.ruleIds.get('rule-history')
-      const transferId = household.transferIds[0]
-      if (!accountId || !ruleId || !transferId) {
+      const transactionIds = household.transactionIds
+      if (!accountId || !ruleId || transactionIds.length !== 2) {
         throw new Error('history fixture did not seed the rows this test needs')
       }
 
@@ -195,13 +193,13 @@ describe.skipIf(LOCAL_STACK === null)(
       `
         expect(rule, `rule ${ruleId} should survive its account being archived`).toBeDefined()
 
-        const [transfer] = await sql<{ id: string }[]>`
-        select id from public.transfers where id = ${transferId}
+        const transactions = await sql<{ id: string }[]>`
+        select id from public.transactions where id in ${sql(transactionIds)}
       `
         expect(
-          transfer,
-          `transfer ${transferId} should survive its account being archived`,
-        ).toBeDefined()
+          transactions,
+          'both halves of the transfer should survive one account being archived',
+        ).toHaveLength(2)
       } finally {
         await sql.end()
       }
