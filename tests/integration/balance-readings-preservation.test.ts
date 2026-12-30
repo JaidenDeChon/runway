@@ -266,7 +266,7 @@ describe.skipIf(LOCAL_STACK === null)(
       const data: RunwayData = {
         accounts: [account],
         recurringItems: [],
-        transfers: [],
+        transactions: [],
         balanceHistory: toBalanceHistory(historyResult.data),
         monthlyDiscretionarySpend: 0,
         safetyCushion: 0,

@@ -24,7 +24,7 @@
  * chained off `from('occurrences')` anywhere in that file turns this guard
  * red, exactly as a new write elsewhere in `app/` already would.
  *
- * The RPC allowlist grows to name all four functions
+ * The RPC allowlist names every function
  * `useRunwayData.ts` alone may call, each with its own positive assertion —
  * "the guard cannot pass by nobody calling it at all" — matching the one
  * `regenerate_occurrences` already had.
@@ -71,6 +71,7 @@ const RPC_CALLS: Record<string, RegExp> = {
   override_occurrence: /rpc\(\s*['"]override_occurrence['"]/,
   revert_occurrence: /rpc\(\s*['"]revert_occurrence['"]/,
   split_recurring_rule: /rpc\(\s*['"]split_recurring_rule['"]/,
+  move_recurring_rule: /rpc\(\s*['"]move_recurring_rule['"]/,
 }
 
 /** `from('occurrences')`, tolerating Biome's line breaks the same way the RPC patterns do. */

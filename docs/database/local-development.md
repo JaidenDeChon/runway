@@ -6,7 +6,7 @@ with synthetic data, and it is never connected to the hosted project.
 ## Prerequisites
 
 - **Docker**, running. `supabase start` is a set of containers.
-- **Supabase CLI**. `supabase --version` — CI pins 2.122.0 (`.github/workflows/ci.yml`); use the same version locally, because `supabase gen types` output differs between versions and CI checks the generated file.
+- **Supabase CLI**. `supabase --version` — CI pins 2.122.0 (`.github/actions/local-supabase/action.yml`); use the same version locally, because `supabase gen types` output differs between versions and CI checks the generated file.
 
 ## First run
 
@@ -126,7 +126,7 @@ empty household the accounts screen's write flows and its E2E suite use:
 | User A | `00000000-0000-4000-8000-00000000000a` | `user-a@runway.test` / `runway-local-a` | mirrors `createSeedData()` — comfortably covered |
 | User B | `00000000-0000-4000-8000-00000000000b` | `user-b@runway.test` / `runway-local-b` | mirrors nothing; cross-user rows for the RLS probes |
 | User C | `00000000-0000-4000-8000-00000000000c` | `user-c@runway.test` / `runway-local-c` | mirrors `createShortSeedData()` — the short household |
-| User D | `00000000-0000-4000-8000-00000000000d` | `user-d@runway.test` / `runway-local-d` | the empty household — no accounts, no rules, no transfers |
+| User D | `00000000-0000-4000-8000-00000000000d` | `user-d@runway.test` / `runway-local-d` | the empty household — no accounts, no rules, no transactions |
 
 Ids are pinned constants so tests and future seed data can reference them
 directly. `tests/support/database.ts` mirrors them — change one, change both.
@@ -135,7 +135,7 @@ Everything in the seed is synthetic. No real balances, no real people, no real
 institution data, ever. That rule has no exceptions, including "just for a
 minute to debug something".
 
-Issue #3 adds `accounts` / `recurring_rules` / `occurrences` / `transfers` /
+Issue #3 adds `accounts` / `recurring_rules` / `occurrences` / `transactions` /
 `user_settings` rows to the bottom of the seed, owned by these same ids. Do not
 invent new users: a fourth one is a fourth scenario to keep in step, and the
 three here already cover covered, short, and cross-user.

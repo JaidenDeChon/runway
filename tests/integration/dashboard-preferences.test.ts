@@ -117,7 +117,7 @@ describe.skipIf(LOCAL_STACK === null)('dashboard preferences', () => {
   it("rejects a hidden row naming another user's account — over A's own session and over the admin connection", async () => {
     // Over A's own session: the WITH CHECK clause alone would pass (user_id =
     // A = auth.uid()), so this is the composite FK doing the rejecting, not
-    // RLS — the same claim schema.md makes for recurring_rules and transfers.
+    // RLS — the same claim schema.md makes for recurring_rules and transactions.
     const { error: sessionError } = await a.client
       .from('dashboard_hidden_accounts')
       .insert({ user_id: userId, account_id: bAccountId })

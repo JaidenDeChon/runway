@@ -278,11 +278,23 @@ for what cannot run at all yet.
 | `Migrations, generated types, RLS` | Brings a stack up from nothing, checks generated types are fresh, runs `bun run test` with skipping banned. |
 | `E2E (Playwright)` | Stack up, Chromium installed, `bun run test:e2e`, report uploaded on failure. |
 | `Trivy vulnerability scan` | Dependencies and secrets. |
+| `UI screenshots` | Only when the UI can change: before and after pictures of the screens in `.github/ui-screenshots.json`, written into the PR description. |
 
 `supabase start` in those jobs applies every migration to an empty database and
 loads the seed, so **migration-from-zero is proven on every pull request** before
 a test runs. `tests/integration/migrations.test.ts` then asserts the running
 database is exactly what the migrations produce and nothing else.
+
+The stack those jobs run against is started in one place,
+`.github/actions/local-supabase`.
+
+`UI screenshots` builds the base commit and the PR's commit on the runner and
+opens both as seed user A against that local stack, never the Netlify preview,
+because previews read the hosted project and a public PR must not show real
+balances. When a PR adds a screen or a state, add a route for it to
+`.github/ui-screenshots.json` in the same PR. The base commit runs the same
+steps, so an action has to find something to click there too. Add the
+`needs-screenshots` label to take the pictures again without a push.
 
 > **These jobs do not block merge on their own.** Requiring a status check is a
 > repository setting, not something a workflow file can assert. See the pull

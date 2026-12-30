@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { DesiredOccurrence, MaterializationWindow } from '~~/domain/materialization'
 import {
   type SelectedOccurrenceRow,
+  toMoveArgs,
   toOccurrenceOverride,
   toOverrideArgs,
   toRegenerationArgs,
@@ -165,6 +166,21 @@ describe('toSplitArgs', () => {
       p_rule_id: 'rule-1',
       p_effective_from: '2026-09-01',
       p_amount_cents: 175_000,
+    })
+  })
+})
+
+describe('toMoveArgs', () => {
+  it('carries the rule, the new account and the split date straight through', () => {
+    const args = toMoveArgs({
+      itemId: 'rule-1',
+      toAccountId: 'account-2',
+      effectiveFrom: '2026-09-01',
+    })
+    expect(args).toEqual({
+      p_rule_id: 'rule-1',
+      p_account_id: 'account-2',
+      p_effective_from: '2026-09-01',
     })
   })
 })

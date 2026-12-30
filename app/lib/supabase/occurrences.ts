@@ -2,14 +2,15 @@
  * The mapping layer for `public.occurrences` — issue #9's write path
  * (`regenerate_occurrences`) and issue #15's read/write paths
  * (`override_occurrence`, `revert_occurrence`, `split_recurring_rule`,
- * `supabase/migrations/20260913090000_occurrence_overrides_and_rule_split.sql`).
+ * `supabase/migrations/20260913090000_occurrence_overrides_and_rule_split.sql`),
+ * and issue #69's `move_recurring_rule`.
  *
  * Pure, no Nuxt imports, so `bun run test:unit` can cover it directly —
  * mirrors `app/lib/supabase/recurring-items.ts`'s shape. No longer
  * write-only: `toOccurrenceOverride` is what turns the overlay read in
  * `useRunwayData.ts` into `RunwayData.occurrenceOverrides`.
  * `tests/guards/occurrence-write-sites.test.ts` enforces that
- * `useRunwayData.ts` is the only caller of all four RPCs, and that the one
+ * `useRunwayData.ts` is the only caller of all five RPCs, and that the one
  * read this file's mapper feeds is a `.select(`, never an `.update(`/`.delete(`.
  */
 
@@ -110,6 +111,7 @@ export function toOccurrenceOverride(row: SelectedOccurrenceRow): StoredOccurren
 export type OverrideArgs = Database['public']['Functions']['override_occurrence']['Args']
 export type RevertArgs = Database['public']['Functions']['revert_occurrence']['Args']
 export type SplitArgs = Database['public']['Functions']['split_recurring_rule']['Args']
+export type MoveArgs = Database['public']['Functions']['move_recurring_rule']['Args']
 
 /**
  * Builds `override_occurrence`'s RPC payload. `edit.date` is the occurrence's
@@ -152,5 +154,18 @@ export function toSplitArgs(args: {
     p_rule_id: args.itemId,
     p_effective_from: args.effectiveFrom,
     p_amount_cents: args.amount,
+  }
+}
+
+/** `effectiveFrom` is the split date, already resolved by `moveSplitDate`. */
+export function toMoveArgs(args: {
+  readonly itemId: string
+  readonly toAccountId: string
+  readonly effectiveFrom: IsoDate
+}): MoveArgs {
+  return {
+    p_rule_id: args.itemId,
+    p_account_id: args.toAccountId,
+    p_effective_from: args.effectiveFrom,
   }
 }

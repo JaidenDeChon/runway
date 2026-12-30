@@ -10,7 +10,7 @@
  *    against data the application could never have created. Seeding here is
  *    itself a test of the INSERT policies.
  *
- * 2. **The shapes are the domain's** — `Account`, `RecurringItem`, `Transfer`
+ * 2. **The shapes are the domain's** — `Account`, `RecurringItem`, `Transaction`
  *    from `domain/types.ts`, and occurrences expanded by the engine's own
  *    `occurrenceDates`. A fixture built from hand-written column literals drifts
  *    away from what the app means by an account; one built from the domain types
@@ -30,15 +30,16 @@
  * Every row is named with a `fixture:<label>:` prefix and removed by that
  * prefix, so a run that dies mid-test leaves debris that the next `beforeAll`
  * sweeps rather than debris that accumulates. Deletion cascades from `accounts`
- * to rules, occurrences and transfers (see docs/database/schema.md), so removing
- * the accounts is enough — but transfers are removed explicitly anyway, because
+ * to rules, occurrences and transactions (see docs/database/schema.md), so removing
+ * the accounts is enough — but rules are removed explicitly anyway, because
  * relying on a cascade to clean up after a test means a broken cascade shows up
  * as a mysterious failure three files later.
  */
 
+import { randomUUID } from 'node:crypto'
 import { occurrenceDates } from '~~/domain/cadence'
 import type { IsoDate } from '~~/domain/dates'
-import type { Account, BalanceSnapshot, RecurringItem, Transfer } from '~~/domain/types'
+import type { Account, BalanceSnapshot, RecurringItem, Transaction } from '~~/domain/types'
 import type { AuthContext } from './auth'
 import { adminSql, type RunwayTestClient } from './database'
 
@@ -60,7 +61,7 @@ export interface HouseholdSpec {
   readonly label: string
   readonly accounts: readonly Account[]
   readonly recurringItems?: readonly RecurringItem[]
-  readonly transfers?: readonly Transfer[]
+  readonly transactions?: readonly Transaction[]
   /** Superseded readings to seed into `public.balance_readings`, keyed by domain account id. */
   readonly balanceHistory?: readonly BalanceSnapshot[]
   /**
@@ -78,7 +79,7 @@ export interface SeededHousehold {
   readonly accountIds: ReadonlyMap<string, string>
   /** Domain id -> database uuid, for recurring rules. */
   readonly ruleIds: ReadonlyMap<string, string>
-  readonly transferIds: readonly string[]
+  readonly transactionIds: readonly string[]
   readonly occurrenceCount: number
 }
 
@@ -194,33 +195,42 @@ export async function seedHousehold(
     }
   }
 
-  const transferIds: string[] = []
-  const transfers = spec.transfers ?? []
-  if (transfers.length > 0) {
-    const transferRows = requireInsert(
+  let transactionIds: readonly string[] = []
+  const transactions = spec.transactions ?? []
+  if (transactions.length > 0) {
+    // The domain names a transfer group with any string; the column is a uuid.
+    const groupIds = new Map<string, string>()
+    const groupId = (group: string): string => {
+      const known = groupIds.get(group) ?? randomUUID()
+      groupIds.set(group, known)
+      return known
+    }
+    const transactionRows = requireInsert(
       await insert(
         client,
-        'transfers',
-        transfers.map((transfer) => {
-          const from = accountIds.get(transfer.fromAccountId)
-          const to = accountIds.get(transfer.toAccountId)
-          if (!from || !to) {
+        'transactions',
+        transactions.map((transaction) => {
+          const accountId = accountIds.get(transaction.accountId)
+          if (!accountId) {
             throw new Error(
-              `transfer "${transfer.id}" references an account outside this household`,
+              `transaction "${transaction.id}" references an account outside this household`,
             )
           }
           return {
             user_id: userId,
-            from_account_id: from,
-            to_account_id: to,
-            amount_cents: transfer.amount,
-            occurs_on: transfer.date,
+            account_id: accountId,
+            occurred_on: transaction.date,
+            amount_cents: transaction.amount,
+            description: transaction.description,
+            transfer_group_id: transaction.transferGroupId
+              ? groupId(transaction.transferGroupId)
+              : null,
           }
         }),
       ),
-      'transfers',
+      'transactions',
     )
-    for (const row of transferRows) transferIds.push(row.id as string)
+    transactionIds = transactionRows.map((row) => row.id as string)
   }
 
   const balanceHistory = spec.balanceHistory ?? []
@@ -246,7 +256,7 @@ export async function seedHousehold(
     )
   }
 
-  return { userId, accountIds, ruleIds, transferIds, occurrenceCount }
+  return { userId, accountIds, ruleIds, transactionIds, occurrenceCount }
 }
 
 /** Typed-enough insert helper. The generated `Database` types do not describe a heterogeneous batch. */
@@ -273,15 +283,6 @@ export async function removeFixtures(label: string): Promise<void> {
   const pattern = `${FIXTURE_PREFIX}${label}:%`
   const sql = adminSql()
   try {
-    // Transfers first: they reference accounts but carry no fixture-prefixed
-    // name of their own, so they are found through the accounts they touch.
-    await sql`
-      delete from public.transfers t
-      where exists (
-        select 1 from public.accounts a
-        where a.id in (t.from_account_id, t.to_account_id) and a.name like ${pattern}
-      )
-    `
     await sql`delete from public.recurring_rules where name like ${pattern}`
     await sql`delete from public.accounts where name like ${pattern}`
   } finally {

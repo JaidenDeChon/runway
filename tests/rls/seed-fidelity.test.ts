@@ -33,12 +33,12 @@ import {
   createShortSeedData,
   seedAccounts,
   seedRecurringItems,
-  seedTransfers,
+  seedTransactions,
   shortSeedAccounts,
   shortSeedRecurringItems,
-  shortSeedTransfers,
+  shortSeedTransactions,
 } from '~~/domain/seed'
-import type { Account, RecurringItem, RunwayData, Transfer } from '~~/domain/types'
+import type { Account, RecurringItem, RunwayData, Transaction } from '~~/domain/types'
 import { adminSql, LOCAL_STACK, USER_A, USER_C } from './helpers'
 
 /** The horizon `supabase/seed.sql` generates through. */
@@ -140,10 +140,27 @@ interface Household {
   readonly userId: string
   readonly accounts: readonly Account[]
   readonly items: readonly RecurringItem[]
-  readonly transfers: readonly Transfer[]
+  readonly transactions: readonly Transaction[]
   readonly settings: RunwayData
   /** Names the seed deliberately carries twice, as a rule split. */
   readonly splitRuleNames: ReadonlySet<string>
+}
+
+interface TransferHalf {
+  readonly account: string
+  readonly amount: number
+  readonly date: string
+  readonly group: string
+}
+
+/** Each group's halves as text, outgoing first, in a stable order. */
+function asTransfers(halves: readonly TransferHalf[]): string[] {
+  const groups = new Map<string, string[]>()
+  for (const half of [...halves].sort((a, b) => a.amount - b.amount)) {
+    const text = `${half.date} ${half.account} ${half.amount}`
+    groups.set(half.group, [...(groups.get(half.group) ?? []), text])
+  }
+  return [...groups.values()].map((group) => group.join(' -> ')).sort()
 }
 
 const HOUSEHOLDS: readonly Household[] = [
@@ -152,7 +169,7 @@ const HOUSEHOLDS: readonly Household[] = [
     userId: USER_A.id,
     accounts: seedAccounts,
     items: seedRecurringItems,
-    transfers: seedTransfers,
+    transactions: seedTransactions,
     settings: createSeedData(),
     splitRuleNames: SPLIT_RULE_NAMES,
   },
@@ -161,7 +178,7 @@ const HOUSEHOLDS: readonly Household[] = [
     userId: USER_C.id,
     accounts: shortSeedAccounts,
     items: shortSeedRecurringItems,
-    transfers: shortSeedTransfers,
+    transactions: shortSeedTransactions,
     settings: createShortSeedData(),
     // No splits: apply-to-future is demonstrated once, on user A, and a second
     // copy would be a second thing to keep in step for nothing.
@@ -388,22 +405,37 @@ describe.skipIf(LOCAL_STACK === null)('the seed and the domain fixture agree', (
       }
     })
 
-    it("mirrors the fixture's transfers", async () => {
+    it("mirrors the fixture's transactions, paired into the same transfers", async () => {
       const sql = adminSql()
       try {
-        const transfers = await sql<{ amount_cents: string; occurs_on: Date }[]>`
-          select amount_cents, occurs_on from public.transfers
-          where user_id = ${household.userId} order by occurs_on
+        const rows = await sql<
+          { account: string; amount_cents: string; occurred_on: Date; transfer_group_id: string }[]
+        >`
+          select a.name as account, t.amount_cents, t.occurred_on, t.transfer_group_id
+            from public.transactions t join public.accounts a on a.id = t.account_id
+           where t.user_id = ${household.userId}
         `
+        const accountNames = new Map(household.accounts.map(({ id, name }) => [id, name]))
+        // Group ids differ between the two by design, so each transfer is
+        // compared as the pair of halves its group holds.
         expect(
-          transfers.map((transfer) => ({
-            amount: Number(transfer.amount_cents),
-            date: iso(transfer.occurs_on),
-          })),
+          asTransfers(
+            rows.map((row) => ({
+              account: row.account,
+              amount: Number(row.amount_cents),
+              date: iso(row.occurred_on),
+              group: row.transfer_group_id,
+            })),
+          ),
         ).toEqual(
-          [...household.transfers]
-            .sort((a, b) => a.date.localeCompare(b.date))
-            .map((transfer) => ({ amount: transfer.amount, date: transfer.date })),
+          asTransfers(
+            household.transactions.map((transaction) => ({
+              account: accountNames.get(transaction.accountId) ?? '',
+              amount: transaction.amount,
+              date: transaction.date,
+              group: transaction.transferGroupId ?? '',
+            })),
+          ),
         )
       } finally {
         await sql.end()

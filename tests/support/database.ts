@@ -52,7 +52,7 @@ export const USER_C = {
 } as const
 
 /**
- * The empty household: no accounts, no rules, no transfers. The E2E suite's
+ * The empty household: no accounts, no rules, no transactions. The E2E suite's
  * write target, and the only user whose emptiness is a fixture.
  */
 export const USER_D = {
@@ -200,7 +200,7 @@ export async function asUserInRolledBackTx<T>(
 /** Every domain table, in an order that is safe to delete from front to back. */
 export const DOMAIN_TABLES = [
   'occurrences',
-  'transfers',
+  'transactions',
   'recurring_rules',
   'user_settings',
   'accounts',
