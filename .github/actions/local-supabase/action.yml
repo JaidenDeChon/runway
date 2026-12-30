@@ -6,7 +6,7 @@ description: >-
 inputs:
   configure-app:
     description: "'true' also exports NUXT_PUBLIC_SUPABASE_URL and NUXT_PUBLIC_SUPABASE_ANON_KEY for later steps."
-    default: 'false'
+    default: "false"
 
 runs:
   using: composite

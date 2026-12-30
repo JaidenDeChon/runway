@@ -15,15 +15,15 @@ on:
     # Everything that can change what a page looks like. `domain/` is here
     # because every figure and chart on screen comes from it.
     paths:
-      - 'app/**'
-      - 'domain/**'
-      - 'public/**'
-      - 'nuxt.config.ts'
-      - 'supabase/seed.sql'
-      - '.github/ui-screenshots.json'
-      - '.github/workflows/ui-screenshots.yml'
-      - '.github/actions/local-supabase/**'
-      - '!**/*.test.ts'
+      - "app/**"
+      - "domain/**"
+      - "public/**"
+      - "nuxt.config.ts"
+      - "supabase/seed.sql"
+      - ".github/ui-screenshots.json"
+      - ".github/workflows/ui-screenshots.yml"
+      - ".github/actions/local-supabase/**"
+      - "!**/*.test.ts"
   workflow_dispatch:
     inputs:
       pr:
@@ -86,7 +86,7 @@ jobs:
       - name: Local Supabase stack
         uses: ./.github/actions/local-supabase
         with:
-          configure-app: 'true'
+          configure-app: "true"
 
       - uses: JaidenDeChon/PR-audits-and-workflows/ui-screenshots@main
         with:
