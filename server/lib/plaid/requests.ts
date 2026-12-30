@@ -16,9 +16,12 @@ export type Parsed<T> =
   { readonly ok: true; readonly value: T } | { readonly ok: false; readonly message: string }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+/** Mirrors `accounts.name`'s check in `20260819171405_core_domain_schema.sql`. Change both together. */
 const ACCOUNT_NAME_MAX = 80
 /** Plaid's ids are opaque strings; this only keeps an absurd one out of a query. */
 const PLAID_ID_MAX = 200
+/** Longer than any IANA zone name, so a real zone always fits and junk is refused before `Intl`. */
+const TIME_ZONE_MAX = 64
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -38,7 +41,7 @@ function isPlaidId(value: unknown): value is string {
 
 /** Whether a string names a real IANA time zone. `Intl` is the only authority. */
 export function isTimeZone(value: unknown): value is string {
-  if (typeof value !== 'string' || value.length === 0 || value.length > 64) return false
+  if (typeof value !== 'string' || value.length === 0 || value.length > TIME_ZONE_MAX) return false
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: value })
     return true

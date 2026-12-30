@@ -8,17 +8,20 @@
  * reason: why it failed is not the sender's business.
  */
 
+import type { PlaidService } from '../../lib/plaid/service'
+
 export default defineEventHandler(async (event) => {
   const raw = (await readRawBody(event, 'utf8')) ?? ''
   const signature = getRequestHeader(event, 'plaid-verification') ?? null
+  let result: Awaited<ReturnType<PlaidService['handleWebhook']>>
   try {
-    const result = await usePlaidService(event).handleWebhook(raw, signature)
-    if (!result.accepted) {
-      console.info('plaid webhook rejected', { reason: result.reason })
-      throw createError({ statusCode: 401, message: 'Unauthorized' })
-    }
-    return { ok: true }
+    result = await usePlaidService(event).handleWebhook(raw, signature)
   } catch (thrown) {
     plaidErrorResponse(thrown)
   }
+  if (!result.accepted) {
+    console.info('plaid webhook rejected', { reason: result.reason })
+    throw createError({ statusCode: 401, message: 'Unauthorized' })
+  }
+  return { ok: true }
 })
