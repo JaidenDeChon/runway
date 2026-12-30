@@ -13,6 +13,7 @@ import {
   webhookSigner,
 } from './testing'
 import { decryptAccessToken } from './token-crypto'
+import { createWebhookKeyCache } from './webhook-keys'
 
 const OWNER = '11111111-1111-4111-8111-111111111111'
 const STRANGER = '22222222-2222-4222-8222-222222222222'
@@ -59,6 +60,7 @@ function harness(config: PlaidConfig = configFor('sandbox')): Harness {
     plaid,
     repo,
     now: () => NOW,
+    webhookKeys: createWebhookKeyCache({ now: () => NOW }),
     log: (message, details) => logs.push({ message, details }),
   })
   return { service, repo, plaid, config, logs }
@@ -434,12 +436,13 @@ describe('stopping sync', () => {
 })
 
 describe('webhooks', () => {
-  const signer = webhookSigner('kid-1')
+  const KEY_ID = '6c5516e1-92dc-479e-a8ff-5a51992e0001'
+  const signer = webhookSigner(KEY_ID)
   const signed = (body: string, issuedAt = Math.floor(NOW / 1000)) => signer.sign(body, issuedAt)
 
   async function connected() {
     const h = harness()
-    h.plaid.keys.set('kid-1', signer.key)
+    h.plaid.keys.set(KEY_ID, signer.key)
     const { itemId } = await connect(h)
     const item = await h.repo.getItem(OWNER, itemId)
     return { h, itemId, plaidItemId: item?.plaidItemId ?? '' }
@@ -492,6 +495,36 @@ describe('webhooks', () => {
       accepted: false,
       reason: 'stale',
     })
+  })
+
+  it('looks a webhook key up at Plaid once, however many webhooks name it', async () => {
+    const { h, plaidItemId } = await connected()
+    const lookups: string[] = []
+    const getKey = h.plaid.getWebhookKey.bind(h.plaid)
+    h.plaid.getWebhookKey = async (kid) => {
+      lookups.push(kid)
+      return getKey(kid)
+    }
+    const body = JSON.stringify({
+      webhook_type: 'TRANSACTIONS',
+      webhook_code: 'SYNC_UPDATES_AVAILABLE',
+      item_id: plaidItemId,
+    })
+    await h.service.handleWebhook(body, signed(body))
+    await h.service.handleWebhook(body, signed(body))
+    expect(lookups).toEqual([KEY_ID])
+  })
+
+  it('does not call Plaid for a junk signature header', async () => {
+    const { h } = await connected()
+    const lookups: string[] = []
+    h.plaid.getWebhookKey = async (kid) => {
+      lookups.push(kid)
+      return null
+    }
+    const junk = webhookSigner('not a key id!').sign('{}', Math.floor(NOW / 1000))
+    expect((await h.service.handleWebhook('{}', junk)).accepted).toBe(false)
+    expect(lookups).toEqual([])
   })
 
   it('syncs on SYNC_UPDATES_AVAILABLE, for the user on the stored Item row', async () => {

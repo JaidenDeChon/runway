@@ -268,7 +268,6 @@ export class FakeRepository implements PlaidRepository {
 
   async setTimeZoneIfUnset(userId: string, timeZone: string) {
     if (!this.timeZones.has(userId)) this.timeZones.set(userId, timeZone)
-    return this.timeZones.get(userId) ?? null
   }
 }
 

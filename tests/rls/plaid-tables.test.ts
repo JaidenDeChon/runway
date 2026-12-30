@@ -4,9 +4,10 @@
  *
  * Four claims, each proved at the data layer:
  *
- *   1. `plaid_items`, `plaid_accounts` and `account_events` follow the
- *      canonical pattern: another user can neither read, plant, change nor
- *      delete a row.
+ *   1. `plaid_items`, `plaid_accounts` and `account_events` are read-only to
+ *      a session: the owner reads their own rows, another user reads none,
+ *      and nobody writes any, the owner included. Only the server writes
+ *      them, so a browser cannot undo the Trial-plan guards.
  *   2. `plaid_item_secrets` is the documented exception: no session role
  *      reaches it at all, not even the row's owner. Only `service_role` does.
  *   3. Composite foreign keys refuse a cross-user reference even over a
@@ -110,15 +111,18 @@ describe.skipIf(LOCAL_STACK === null)('plaid tables: cross-user isolation', () =
         const seen = await tx.unsafe(`select id from public.${table} where id = $1`, [id(probeB)])
         expect(seen).toHaveLength(0)
 
-        const changed = await tx.unsafe(
-          `update public.${table} set ${column} = 'clobbered' where id = $1 returning id`,
-          [id(probeB)],
-        )
-        expect(changed).toHaveLength(0)
-        const removed = await tx.unsafe(`delete from public.${table} where id = $1 returning id`, [
-          id(probeB),
-        ])
-        expect(removed).toHaveLength(0)
+        expect(
+          await refused(tx, (sp) =>
+            sp.unsafe(`update public.${table} set ${column} = 'clobbered' where id = $1`, [
+              id(probeB),
+            ]),
+          ),
+        ).toBe(true)
+        expect(
+          await refused(tx, (sp) =>
+            sp.unsafe(`delete from public.${table} where id = $1`, [id(probeB)]),
+          ),
+        ).toBe(true)
 
         await asAdmin()
         const [still] = await tx.unsafe(
@@ -139,6 +143,42 @@ describe.skipIf(LOCAL_STACK === null)('plaid tables: cross-user isolation', () =
             insert into public.plaid_items (user_id, plaid_item_id, institution_id, institution_name)
             values (${USER_B.id}, ${`${PROBE}planted`}, 'ins_planted', 'Planted Bank')
           `,
+        ),
+      ).toBe(true)
+    })
+  })
+
+  for (const { table, id, column } of tables) {
+    it(`the owner cannot change or delete their own ${table} row from a session`, async () => {
+      await asUserInRolledBackTx(USER_A.id, async (tx, asAdmin, asAuthenticated) => {
+        await asAdmin()
+        const probeA = await buildPlaidChain(tx, USER_A.id, `${table}-own-write`)
+        await asAuthenticated()
+        expect(
+          await refused(tx, (sp) =>
+            sp.unsafe(`update public.${table} set ${column} = 'changed' where id = $1`, [
+              id(probeA),
+            ]),
+          ),
+        ).toBe(true)
+        expect(
+          await refused(tx, (sp) =>
+            sp.unsafe(`delete from public.${table} where id = $1`, [id(probeA)]),
+          ),
+        ).toBe(true)
+      })
+    })
+  }
+
+  it('the owner cannot mark their own Item removed to link the same bank again', async () => {
+    await asUserInRolledBackTx(USER_A.id, async (tx, asAdmin, asAuthenticated) => {
+      await asAdmin()
+      const probeA = await buildPlaidChain(tx, USER_A.id, 'own-removed')
+      await asAuthenticated()
+      expect(
+        await refused(
+          tx,
+          (sp) => sp`update public.plaid_items set status = 'removed' where id = ${probeA.itemId}`,
         ),
       ).toBe(true)
     })

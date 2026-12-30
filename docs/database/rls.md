@@ -160,10 +160,13 @@ For every new table:
   Plaid's webhook and daily job run with nobody signed in, so they cannot use
   a session. Every query there filters by an explicit user id.
   `tests/guards/service-role-reader.test.ts` fails if a second reader appears.
-- `plaid_item_secrets` is the one deliberate exception to the checklist above:
-  RLS on, no policy, no grant to `anon` or `authenticated`. It holds encrypted
-  access tokens, which no session should ever reach, not even the owner's.
-  `tests/rls/plaid-tables.test.ts` proves it.
+- The Plaid tables are the deliberate exceptions to the checklist above.
+  `plaid_item_secrets` has RLS on, no policy and no grant to `anon` or
+  `authenticated`: it holds encrypted access tokens, which no session should
+  ever reach, not even the owner's. `plaid_items`, `plaid_accounts` and
+  `account_events` are read-only to a session (`select` and one select
+  policy), because only the server may write them.
+  `tests/rls/plaid-tables.test.ts` proves both.
 - If you find yourself reaching for it to make a query work, the policy is
   wrong. Fix the policy.
 
@@ -179,7 +182,7 @@ For every new table:
 | `cross-user-isolation.test.ts` | User A cannot read, update, delete, or plant rows belonging to user B. |
 | `deny-by-default.test.ts` | Every table in `public` has RLS on; a brand-new table with no policy and no grant is unreachable; `private` is closed to API roles. |
 | `negative-control.test.ts` | **The suite fails when a policy is loosened.** |
-| `plaid-tables.test.ts` | The Plaid tables are isolated per user, `plaid_item_secrets` is unreachable from any session, and `save_account_balances` keeps manual and Plaid readings apart. |
+| `plaid-tables.test.ts` | The Plaid tables are isolated per user and read-only to sessions, `plaid_item_secrets` is unreachable from any session, and `save_account_balances` keeps manual and Plaid readings apart. |
 
 That last file is the one that makes the other three worth anything. It adds a
 `using (true)` policy, asserts the isolation check now fails, and restores the

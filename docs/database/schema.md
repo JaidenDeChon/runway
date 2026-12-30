@@ -183,32 +183,37 @@ have predicted.
 Phase 1 of [ADR 0004](../decisions/0004-plaid.md), in
 `supabase/migrations/20261230010000_plaid_phase_1.sql`. Every Plaid write goes
 through `server/lib/plaid/repository.ts`, which filters by an explicit user id;
-the browser never writes these tables.
+the browser never writes these tables, and cannot: `plaid_items`,
+`plaid_accounts` and `account_events` grant `authenticated` only `select`, with
+one select policy each. A write from a session could otherwise undo the
+Trial-plan guards, for example by marking an Item `removed` to link the same
+bank again.
 
 **`plaid_items`**: one row per Item, which is one login at one bank.
 `plaid_item_id` is Plaid's id and globally unique. `status` is `active`,
 `needs_reconnect` (with `error_code`, and only then) or `removed`. A partial
 unique index allows one live Item per `(user_id, institution_id)`, so the same
 bank cannot be linked twice and use a second of the Trial plan's slots.
-`last_synced_at` is the last successful balance read. Canonical RLS.
+`last_synced_at` is the last successful balance read. Read-only to the owner.
 
 **`plaid_item_secrets`**: the encrypted access token for one Item
 (AES-256-GCM, `server/lib/plaid/token-crypto.ts`). Composite FK to
 `plaid_items (user_id, id)`, cascade delete. RLS on, **no policy and no grant
-to `anon` or `authenticated`**: only `service_role` reaches it. This is the one
-deliberate exception to the [RLS checklist](./rls.md#the-checklist).
+to `anon` or `authenticated`**: only `service_role` reaches it. With the three
+read-only tables above, these are the exceptions to the
+[RLS checklist](./rls.md#the-checklist).
 
 **`plaid_accounts`**: one row per account Plaid reports under an Item, with a
 `state`: `unmapped` (not decided yet), `linked` (feeds `account_id`),
 `skipped` (the person chose not to track it) or `stopped` (stopped syncing;
 the Runway account stays, now manual). `linked` and `stopped` require
 `account_id`. Composite FKs to the Item and to `accounts`. A partial unique
-index allows one `linked` row per Runway account. Canonical RLS.
+index allows one `linked` row per Runway account. Read-only to the owner.
 
 **`account_events`**: an append-only line on an account's history, `linked`
 or `unlinked`, with the institution's name and mask at the time, so the
 history still reads correctly after the link is gone. Composite FK to
-`accounts`. Canonical RLS.
+`accounts`. Read-only to the owner.
 
 **`accounts.balance_source`** and **`balance_readings.source`** (`manual` or
 `plaid`) say where a reading came from. `save_account_balances` takes

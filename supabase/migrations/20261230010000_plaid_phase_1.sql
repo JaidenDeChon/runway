@@ -6,8 +6,8 @@
 -- from the server as well as from a person.
 --
 --   plaid_items          one row per Plaid Item (one login at one bank).
---                        Canonical RLS: the owner can read its bank name,
---                        status and last sync.
+--                        The owner can read its bank name, status and last
+--                        sync. Only the server writes it (see below).
 --   plaid_item_secrets   the Item's access token, AES-256-GCM ciphertext.
 --                        RLS on, NO grant to anon or authenticated, no policy:
 --                        the one deliberate exception to docs/database/rls.md.
@@ -17,6 +17,14 @@
 --                        exactly when a row here names it in state 'linked'.
 --   account_events       an account switching between linked and manual, so
 --                        phase 2's Transactions page can show it.
+--
+-- plaid_items, plaid_accounts and account_events are READ-ONLY to a session:
+-- `select` granted with one select policy, and no insert, update or delete.
+-- Every write goes through server/lib/plaid/repository.ts, because a write
+-- from the browser could defeat the Trial-plan guards: marking an Item
+-- `removed` would let the same bank be linked again (spending another of the
+-- 10 slots), deleting one would drop its token while Plaid kept the Item, and
+-- flipping `plaid_accounts.state` would skip the checks in the mapping step.
 --
 -- `accounts` and `balance_readings` each gain a `source` ('manual' | 'plaid')
 -- so a balance typed by hand can win its own day over the sync.
@@ -72,29 +80,23 @@ alter table public.plaid_items enable row level security;
 
 -- No separate user_id index: plaid_items_user_id_id_unique leads with it.
 
-grant select, insert, update, delete on public.plaid_items to authenticated;
+-- Read-only to a session; only the server writes (see the header).
+grant select on public.plaid_items to authenticated;
+grant select, insert, update, delete on public.plaid_items to service_role;
 
 create policy plaid_items_select_own on public.plaid_items
   for select to authenticated using ((select auth.uid()) = user_id);
-create policy plaid_items_insert_own on public.plaid_items
-  for insert to authenticated with check ((select auth.uid()) = user_id);
-create policy plaid_items_update_own on public.plaid_items
-  for update to authenticated using ((select auth.uid()) = user_id)
-  with check ((select auth.uid()) = user_id);
-create policy plaid_items_delete_own on public.plaid_items
-  for delete to authenticated using ((select auth.uid()) = user_id);
 
 -- ── plaid_item_secrets: the documented exception ─────────────────────────────
 --
--- Everything else in `public` follows docs/database/rls.md: grant to
--- `authenticated`, four policies on `auth.uid()`. This table does not, on
--- purpose. A browser session has no reason to ever hold an access token, even
--- its own, and "RLS would only show you yours" is a weaker promise than "the
--- role cannot see the table at all". So: RLS on (and forced, by the event
--- trigger), no policy, and no privilege for `anon` or `authenticated`. Only
--- `service_role`, which bypasses RLS, reaches it, and only one server module
--- holds that key (server/lib/supabase-admin.ts, guarded by
--- tests/guards/service-role-reader.test.ts).
+-- The other Plaid tables at least let the owner read their own rows. This
+-- table does not, on purpose. A browser session has no reason to ever hold an
+-- access token, even its own, and "RLS would only show you yours" is a weaker
+-- promise than "the role cannot see the table at all". So: RLS on (and
+-- forced, by the event trigger), no policy, and no privilege for `anon` or
+-- `authenticated`. Only `service_role`, which bypasses RLS, reaches it, and
+-- only one server module holds that key (server/lib/supabase-admin.ts,
+-- guarded by tests/guards/service-role-reader.test.ts).
 --
 -- The token is AES-256-GCM ciphertext under NUXT_PLAID_TOKEN_KEY, so a
 -- database dump alone does not expose it either.
@@ -180,17 +182,12 @@ create trigger plaid_accounts_set_updated_at
 
 alter table public.plaid_accounts enable row level security;
 
-grant select, insert, update, delete on public.plaid_accounts to authenticated;
+-- Read-only to a session; only the server writes (see the header).
+grant select on public.plaid_accounts to authenticated;
+grant select, insert, update, delete on public.plaid_accounts to service_role;
 
 create policy plaid_accounts_select_own on public.plaid_accounts
   for select to authenticated using ((select auth.uid()) = user_id);
-create policy plaid_accounts_insert_own on public.plaid_accounts
-  for insert to authenticated with check ((select auth.uid()) = user_id);
-create policy plaid_accounts_update_own on public.plaid_accounts
-  for update to authenticated using ((select auth.uid()) = user_id)
-  with check ((select auth.uid()) = user_id);
-create policy plaid_accounts_delete_own on public.plaid_accounts
-  for delete to authenticated using ((select auth.uid()) = user_id);
 
 -- ── account_events ───────────────────────────────────────────────────────────
 
@@ -220,17 +217,12 @@ create index account_events_user_id_idx
 
 alter table public.account_events enable row level security;
 
-grant select, insert, update, delete on public.account_events to authenticated;
+-- Read-only to a session; only the server writes (see the header).
+grant select on public.account_events to authenticated;
+grant select, insert, update, delete on public.account_events to service_role;
 
 create policy account_events_select_own on public.account_events
   for select to authenticated using ((select auth.uid()) = user_id);
-create policy account_events_insert_own on public.account_events
-  for insert to authenticated with check ((select auth.uid()) = user_id);
-create policy account_events_update_own on public.account_events
-  for update to authenticated using ((select auth.uid()) = user_id)
-  with check ((select auth.uid()) = user_id);
-create policy account_events_delete_own on public.account_events
-  for delete to authenticated using ((select auth.uid()) = user_id);
 
 -- ── Where a reading came from ────────────────────────────────────────────────
 --

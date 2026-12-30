@@ -16,15 +16,18 @@
  * Postgres code only. A Postgres message can quote a row.
  */
 
+import type { Database } from '#shared/supabase/database.types'
 import { type AdminClient, type AdminRuntimeConfig, createAdminClient } from '../supabase-admin'
-import type {
-  ItemRow,
-  ItemStatus,
-  OwnAccount,
-  PlaidAccountRow,
-  PlaidAccountState,
-  PlaidRepository,
-  ReportedAccount,
+import {
+  type ItemRow,
+  type ItemStatus,
+  type OwnAccount,
+  PLAID_LABEL_MAX_LENGTH,
+  PLAID_MASK_MAX_LENGTH,
+  type PlaidAccountRow,
+  type PlaidAccountState,
+  type PlaidRepository,
+  type ReportedAccount,
 } from './ports'
 
 export class PlaidStoreError extends Error {
@@ -42,29 +45,36 @@ const ITEM_COLUMNS =
 const PLAID_ACCOUNT_COLUMNS =
   'id, item_id, plaid_account_id, account_id, state, name, mask, type, subtype, iso_currency_code'
 
-interface ItemRecord {
-  id: string
-  user_id: string
-  plaid_item_id: string
-  institution_id: string
-  institution_name: string
-  status: string
-  error_code: string | null
-  last_synced_at: string | null
-}
+type TableRow<Name extends keyof Database['public']['Tables']> =
+  Database['public']['Tables'][Name]['Row']
 
-interface PlaidAccountRecord {
-  id: string
-  item_id: string
-  plaid_account_id: string
-  account_id: string | null
-  state: string
-  name: string
-  mask: string | null
-  type: string
-  subtype: string | null
-  iso_currency_code: string | null
-}
+/** The columns `ITEM_COLUMNS` selects, as the generated types describe them. */
+type ItemRecord = Pick<
+  TableRow<'plaid_items'>,
+  | 'id'
+  | 'user_id'
+  | 'plaid_item_id'
+  | 'institution_id'
+  | 'institution_name'
+  | 'status'
+  | 'error_code'
+  | 'last_synced_at'
+>
+
+/** The columns `PLAID_ACCOUNT_COLUMNS` selects. */
+type PlaidAccountRecord = Pick<
+  TableRow<'plaid_accounts'>,
+  | 'id'
+  | 'item_id'
+  | 'plaid_account_id'
+  | 'account_id'
+  | 'state'
+  | 'name'
+  | 'mask'
+  | 'type'
+  | 'subtype'
+  | 'iso_currency_code'
+>
 
 function toItem(row: ItemRecord): ItemRow {
   return {
@@ -73,6 +83,7 @@ function toItem(row: ItemRecord): ItemRow {
     plaidItemId: row.plaid_item_id,
     institutionId: row.institution_id,
     institutionName: row.institution_name,
+    // `status` is text with a check constraint, so the generated type is `string`.
     status: row.status as ItemStatus,
     errorCode: row.error_code,
     lastSyncedAt: row.last_synced_at,
@@ -85,6 +96,7 @@ function toPlaidAccount(row: PlaidAccountRecord): PlaidAccountRow {
     itemId: row.item_id,
     plaidAccountId: row.plaid_account_id,
     accountId: row.account_id,
+    // `state` is text with a check constraint, so the generated type is `string`.
     state: row.state as PlaidAccountState,
     name: row.name,
     mask: row.mask,
@@ -148,7 +160,7 @@ export function createPlaidRepository(db: AdminClient): PlaidRepository {
             user_id: userId,
             plaid_item_id: item.plaidItemId,
             institution_id: item.institutionId,
-            institution_name: clip(item.institutionName, 200),
+            institution_name: clip(item.institutionName, PLAID_LABEL_MAX_LENGTH),
           })
           .select(ITEM_COLUMNS)
           .single(),
@@ -268,8 +280,8 @@ export function createPlaidRepository(db: AdminClient): PlaidRepository {
             user_id: userId,
             item_id: itemId,
             plaid_account_id: account.plaidAccountId,
-            name: clip(account.name, 200),
-            mask: account.mask ? account.mask.slice(0, 10) : null,
+            name: clip(account.name, PLAID_LABEL_MAX_LENGTH),
+            mask: account.mask ? account.mask.slice(0, PLAID_MASK_MAX_LENGTH) : null,
             type: account.type,
             subtype: account.subtype,
             iso_currency_code: account.isoCurrencyCode,
@@ -405,7 +417,6 @@ export function createPlaidRepository(db: AdminClient): PlaidRepository {
           .eq('user_id', userId)
           .is('time_zone', null),
       )
-      return this.getTimeZone(userId)
     },
   }
 }

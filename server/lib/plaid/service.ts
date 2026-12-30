@@ -25,6 +25,7 @@ import { linkTokenRequest } from './link-token'
 import type { ItemRow, PlaidAccountRow, PlaidPort, PlaidRepository, ReportedAccount } from './ports'
 import type { AccountChoice } from './requests'
 import { decryptAccessToken, encryptAccessToken } from './token-crypto'
+import type { WebhookKeyCache } from './webhook-keys'
 import { verifyPlaidWebhook, type WebhookRejection } from './webhook-verification'
 
 /** A refusal the route turns into an HTTP error. `message` is safe to show the owner. */
@@ -44,6 +45,11 @@ export interface PlaidServiceDeps {
   readonly repo: PlaidRepository
   /** Milliseconds since the epoch. Injected so "today" is a parameter, as in `domain/`. */
   readonly now: () => number
+  /**
+   * Plaid's webhook keys, cached. Shared across requests by the caller, so an
+   * unverified webhook cannot buy one Plaid call per request.
+   */
+  readonly webhookKeys: WebhookKeyCache
   /** Where operational messages go. Defaults to the console; tests capture it. */
   readonly log?: (message: string, details: Record<string, string | number | null>) => void
 }
@@ -76,11 +82,15 @@ export type WebhookResult =
 const ALLOWLIST_REFUSAL =
   'Connecting a bank is not enabled for this account. Ask the owner of this Runway to add you.'
 
+const ALREADY_CONNECTED_REFUSAL =
+  'This bank is already connected. Use Reconnect on it instead of connecting it again.'
+
+/** Plaid's account as the repository stores it. The repository clips labels to the table's limits. */
 function toReported(account: PlaidAccountLike): ReportedAccount {
   return {
     plaidAccountId: account.account_id,
-    name: (account.name || account.official_name || 'Account').slice(0, 200),
-    mask: account.mask ? account.mask.slice(0, 10) : null,
+    name: account.name || account.official_name || 'Account',
+    mask: account.mask || null,
     type: account.type,
     subtype: account.subtype ?? null,
     isoCurrencyCode: account.balances.iso_currency_code ?? null,
@@ -143,6 +153,18 @@ export function createPlaidService(deps: PlaidServiceDeps) {
   }
 
   /**
+   * Records what Plaid just reported for an Item and reads back the stored
+   * rows, with Plaid's accounts indexed by id. Every flow that reads accounts
+   * goes through here, so how a report is reconciled lives in one place.
+   */
+  async function reconcileAccounts(item: ItemRow, accounts: readonly PlaidAccountLike[]) {
+    await repo.recordReportedAccounts(item.userId, item.id, accounts.map(toReported))
+    const rows = await repo.listPlaidAccounts(item.userId, item.id)
+    const live = new Map(accounts.map((account) => [account.account_id, account]))
+    return { rows, live }
+  }
+
+  /**
    * The one sync. Reads Plaid's cached balances, records one reading per
    * linked account for the owner's home "today", and keeps the Item's status
    * honest: an Item error the owner must repair becomes `needs_reconnect`, and
@@ -175,9 +197,7 @@ export function createPlaidService(deps: PlaidServiceDeps) {
       return { itemId: item.id, outcome: 'failed', readings: 0 }
     }
 
-    await repo.recordReportedAccounts(item.userId, item.id, accounts.map(toReported))
-    const rows = await repo.listPlaidAccounts(item.userId, item.id)
-    const byPlaidId = new Map(accounts.map((account) => [account.account_id, account]))
+    const { rows, live: byPlaidId } = await reconcileAccounts(item, accounts)
 
     const readings: { accountId: string; balanceCents: number }[] = []
     for (const row of rows) {
@@ -227,10 +247,7 @@ export function createPlaidService(deps: PlaidServiceDeps) {
       // Checked before the exchange: in production, the exchange is what
       // creates the access token that spends a Trial slot.
       if (await repo.findLiveItemForInstitution(userId, input.institutionId)) {
-        throw new PlaidServiceError(
-          409,
-          'This bank is already connected. Use Reconnect on it instead of connecting it again.',
-        )
+        throw new PlaidServiceError(409, ALREADY_CONNECTED_REFUSAL)
       }
 
       const { accessToken, plaidItemId } = await plaid.exchangePublicToken(input.publicToken)
@@ -242,10 +259,7 @@ export function createPlaidService(deps: PlaidServiceDeps) {
         (await repo.findLiveItemForInstitution(userId, institutionId))
       ) {
         await plaid.removeItem(accessToken)
-        throw new PlaidServiceError(
-          409,
-          'This bank is already connected. Use Reconnect on it instead of connecting it again.',
-        )
+        throw new PlaidServiceError(409, ALREADY_CONNECTED_REFUSAL)
       }
 
       const institutionName = await plaid.getInstitutionName(institutionId)
@@ -268,15 +282,12 @@ export function createPlaidService(deps: PlaidServiceDeps) {
 
       if (input.timeZone) await repo.setTimeZoneIfUnset(userId, input.timeZone)
 
-      const accounts = await plaid.getAccounts(accessToken)
-      await repo.recordReportedAccounts(userId, item.id, accounts.map(toReported))
-      const rows = await repo.listPlaidAccounts(userId, item.id)
-      const byPlaidId = new Map(accounts.map((account) => [account.account_id, account]))
+      const { rows, live } = await reconcileAccounts(item, await plaid.getAccounts(accessToken))
 
       return {
         itemId: item.id,
         institutionName,
-        accounts: rows.map((row) => viewOf(row, byPlaidId.get(row.plaidAccountId))),
+        accounts: rows.map((row) => viewOf(row, live.get(row.plaidAccountId))),
       }
     },
 
@@ -299,11 +310,11 @@ export function createPlaidService(deps: PlaidServiceDeps) {
     /** The Item's accounts as the mapping screen shows them, read fresh from Plaid. */
     async listItemAccounts(userId: string, itemId: string) {
       const item = await requireItem(userId, itemId)
-      const accounts = await plaid.getAccounts(await accessTokenFor(item))
-      await repo.recordReportedAccounts(userId, item.id, accounts.map(toReported))
-      const rows = await repo.listPlaidAccounts(userId, item.id)
-      const byPlaidId = new Map(accounts.map((account) => [account.account_id, account]))
-      return rows.map((row) => viewOf(row, byPlaidId.get(row.plaidAccountId)))
+      const { rows, live } = await reconcileAccounts(
+        item,
+        await plaid.getAccounts(await accessTokenFor(item)),
+      )
+      return rows.map((row) => viewOf(row, live.get(row.plaidAccountId)))
     },
 
     /**
@@ -317,12 +328,12 @@ export function createPlaidService(deps: PlaidServiceDeps) {
         throw new PlaidServiceError(422, 'Set your home time zone before linking accounts.')
       }
 
-      const accounts = await plaid.getAccounts(await accessTokenFor(item))
-      await repo.recordReportedAccounts(userId, item.id, accounts.map(toReported))
-      const rows = new Map(
-        (await repo.listPlaidAccounts(userId, item.id)).map((row) => [row.plaidAccountId, row]),
+      const reconciled = await reconcileAccounts(
+        item,
+        await plaid.getAccounts(await accessTokenFor(item)),
       )
-      const live = new Map(accounts.map((account) => [account.account_id, account]))
+      const rows = new Map(reconciled.rows.map((row) => [row.plaidAccountId, row]))
+      const live = reconciled.live
 
       // Validate every choice before writing any, so a refusal leaves nothing half-done.
       for (const choice of choices) {
@@ -465,7 +476,7 @@ export function createPlaidService(deps: PlaidServiceDeps) {
         body: rawBody,
         signature,
         now: deps.now(),
-        getKey: (kid) => plaid.getWebhookKey(kid),
+        getKey: (kid) => deps.webhookKeys.get(kid, (id) => plaid.getWebhookKey(id)),
       })
       if (!verification.ok) return { accepted: false, reason: verification.reason }
 

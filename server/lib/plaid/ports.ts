@@ -29,6 +29,11 @@ export interface PlaidPort {
 
 // ── The privileged database ─────────────────────────────────────────────────
 
+/** The longest institution or account name the tables accept (their check constraints). */
+export const PLAID_LABEL_MAX_LENGTH = 200
+/** The longest account mask `plaid_accounts.mask` accepts. */
+export const PLAID_MASK_MAX_LENGTH = 10
+
 export type ItemStatus = 'active' | 'needs_reconnect' | 'removed'
 export type PlaidAccountState = 'unmapped' | 'linked' | 'skipped' | 'stopped'
 
@@ -144,5 +149,5 @@ export interface PlaidRepository {
   // Settings
   getTimeZone(userId: string): Promise<string | null>
   /** Saves the home time zone only when none is set. Returns the zone in force afterwards. */
-  setTimeZoneIfUnset(userId: string, timeZone: string): Promise<string | null>
+  setTimeZoneIfUnset(userId: string, timeZone: string): Promise<void>
 }
