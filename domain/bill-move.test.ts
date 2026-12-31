@@ -2,7 +2,7 @@ import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { billsToMove } from './bill-move'
 import { addDays } from './dates'
-import { type MinorUnits, toMinorUnits } from './money'
+import { toMinorUnits } from './money'
 import type { OccurrenceOverride } from './overrides'
 import type { Occurrence, ProjectionWindow } from './projection'
 import { evaluate, project } from './projection'
@@ -195,7 +195,7 @@ describe('billsToMove, over generated households', () => {
           ({ date, amount }) => amount < 0 && date > TODAY && date <= PAYDAY,
         )
         const working = subsets(due).filter((set) => holds(data, movedTo(set, addDays(PAYDAY, 1))))
-        const fewest: MinorUnits = Math.min(...working.map(({ length }) => length))
+        const fewest = Math.min(...working.map(({ length }) => length))
 
         if (bills.length === 0) expect([0, Infinity]).toContain(fewest)
         else {
