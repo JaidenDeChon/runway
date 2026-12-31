@@ -25,10 +25,20 @@ import { ACCOUNT_COLORS, CADENCES } from '../types'
 
 export const LARGE_HOUSEHOLD_TODAY: IsoDate = '2026-08-15'
 
-const ACCOUNTS = 10
-const RULES = 50
-const HISTORY_DAYS = 730
-const DAYS_BETWEEN_READINGS = 7
+/** Shared with `tests/integration/query-plans.test.ts`, which fills a database this size. */
+export const LARGE_HOUSEHOLD_SIZE = {
+  accounts: 10,
+  rules: 50,
+  historyDays: 730,
+  daysBetweenReadings: 7,
+} as const
+
+const {
+  accounts: ACCOUNTS,
+  rules: RULES,
+  historyDays: HISTORY_DAYS,
+  daysBetweenReadings: DAYS_BETWEEN_READINGS,
+} = LARGE_HOUSEHOLD_SIZE
 const TRANSACTIONS_PER_DAY = 2
 const OVERRIDES = 200
 
