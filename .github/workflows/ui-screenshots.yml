@@ -58,6 +58,13 @@ jobs:
       # this runner's local stack. Not a secret, and useless anywhere else.
       UI_SHOTS_EMAIL: user-a@runway.test
       UI_SHOTS_PASSWORD: runway-local-a
+      # Users E, F and G: one, two and three bills to move before payday.
+      UI_SHOTS_ONE_BILL_EMAIL: user-e@runway.test
+      UI_SHOTS_ONE_BILL_PASSWORD: runway-local-e
+      UI_SHOTS_TWO_BILLS_EMAIL: user-f@runway.test
+      UI_SHOTS_TWO_BILLS_PASSWORD: runway-local-f
+      UI_SHOTS_THREE_BILLS_EMAIL: user-g@runway.test
+      UI_SHOTS_THREE_BILLS_PASSWORD: runway-local-g
     steps:
       # A manual run skips the job's own fork check above, and what follows
       # builds the PR's code with a token that can write to this repo.

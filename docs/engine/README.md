@@ -31,6 +31,7 @@ without infrastructure, and it is enforced rather than promised
 | `occurrencesIn(data, window)` | the individual events in a window, expanded from the rules |
 | `nextOccurrenceOnOrAfter(item, from, withinDays?)` | the first date on or after `from` a rule occurs, or `null` once it has ended (`domain/cadence.ts`) — what a list screen shows as "next", never the stored anchor |
 | `upcomingBills(data, today)` | the next occurrence of each bill ahead, for the shortfall screen's picker |
+| `billsToMove(data, window, projection, cushion)` | the fewest bills that, moved to after the next payday, keep the forecast at or above the cushion; empty when none would (`domain/bill-move.ts`) |
 | `signedAmount(item)` | the signed delta of a rule, so a screen never re-derives the sign from `kind` |
 | `classifyMargin(margin)` | the three-band verdict on its own |
 | `todayIn(zone, instant)` | which calendar day it is, in a zone (`domain/dates.ts`) |
@@ -254,6 +255,34 @@ Three things worth being deliberate about:
 - **`daysBelow` excludes today.** Today's own status is already `firstBreach
   === today`; counting it again would let a household read as "short 181 of
   the next 180 days".
+
+## Worked example: which bills to move
+
+$400 in checking, a $300 cushion, and a paycheck on the 25th. Electric ($80) is due on the 19th, rent
+($700) on the 21st and internet ($120) on the 23rd. (Also a tested scenario, in
+`domain/bill-move.test.ts`.)
+
+```ts
+import { billsToMove } from '~~/domain/bill-move'
+
+const projection = project(household, window)
+billsToMove(household, window, projection, 30_000).map((bill) => bill.label)
+// [ 'Rent', 'Internet' ]
+```
+
+Moving a bill later lifts every day between its old date and its new one, and changes nothing after
+that. Three things follow:
+
+- **It only works when a payday ends the dip by itself.** A forecast still below the cushion after
+  the next payday gets no advice, because nothing due before then can change those days.
+- **The exact new date doesn't matter.** If the day after payday works, so does every later one.
+- **The fewest bills come from one pass.** At the first day below the cushion, something due by then
+  has to move, and the biggest one helps every later day at least as much as any other. Each choice is
+  projected again rather than worked out on the side, so the advice can't disagree with the chart.
+
+"Next payday" is the first income after today, whatever its size, because that's what the person
+reading it will take it to mean. If a small deposit lands before the paycheck that would really help,
+there is no advice until it has passed.
 
 ## Rules worth knowing before you change anything
 

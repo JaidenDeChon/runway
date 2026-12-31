@@ -23,6 +23,20 @@
     "submit_selector": "form:has(#sign-in-password) button[type=submit]",
     "success_selector": "[data-slot=sidebar-trigger]"
   },
+  "logins": {
+    "one_bill": {
+      "email_env": "UI_SHOTS_ONE_BILL_EMAIL",
+      "password_env": "UI_SHOTS_ONE_BILL_PASSWORD"
+    },
+    "two_bills": {
+      "email_env": "UI_SHOTS_TWO_BILLS_EMAIL",
+      "password_env": "UI_SHOTS_TWO_BILLS_PASSWORD"
+    },
+    "three_bills": {
+      "email_env": "UI_SHOTS_THREE_BILLS_EMAIL",
+      "password_env": "UI_SHOTS_THREE_BILLS_PASSWORD"
+    }
+  },
   "routes": [
     { "name": "Sign in", "path": "/sign-in" },
     { "name": "Dashboard", "path": "/", "auth": true },
@@ -86,6 +100,25 @@
         { "click": "#recurring-move, #recurring-has-end-help" },
         { "fill": ["#recurring-move-from, #recurring-next-occurrence", "2026-09-01"] }
       ]
+    },
+    { "name": "Dashboard, one bill to move", "path": "/", "auth": "one_bill" },
+    {
+      "name": "One bill to move",
+      "path": "/",
+      "auth": "one_bill",
+      "selector": "[data-slot=card]:has(a[href='/will-i-make-it'])"
+    },
+    {
+      "name": "Two bills to move",
+      "path": "/",
+      "auth": "two_bills",
+      "selector": "[data-slot=card]:has(a[href='/will-i-make-it'])"
+    },
+    {
+      "name": "Three bills to move",
+      "path": "/",
+      "auth": "three_bills",
+      "selector": "[data-slot=card]:has(a[href='/will-i-make-it'])"
     }
   ]
 }

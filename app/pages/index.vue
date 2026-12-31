@@ -82,11 +82,12 @@ import {
 } from '@/lib/what-if'
 import type { BalanceReading } from '~~/domain/accounts'
 import { balanceReadings } from '~~/domain/accounts'
+import { billsToMove } from '~~/domain/bill-move'
 import type { IsoDate } from '~~/domain/dates'
 import { addDays, compareDates, daysBetween } from '~~/domain/dates'
 import type { MinorUnits } from '~~/domain/money'
 import type { OccurrenceOverride } from '~~/domain/overrides'
-import type { Occurrence } from '~~/domain/projection'
+import type { Occurrence, ProjectionWindow } from '~~/domain/projection'
 import { evaluate, project } from '~~/domain/projection'
 
 useHead({ title: 'Home - Runway' })
@@ -209,17 +210,17 @@ async function recordBalances(readings: BalanceReading[]): Promise<void> {
   }
 }
 
-const projection = computed(() =>
-  project(data.value, {
-    start: windowStart.value,
-    end: windowEnd.value,
-    accountIds: selectedAccountIds.value,
-    overrides: previewOverrides.value,
-    // A dip that has already happened is history, not a forecast, so the
-    // verdict starts the day after today even though the chart opens earlier.
-    verdictFrom: addDays(today.value, 1),
-  }),
-)
+const forecastWindow = computed<ProjectionWindow>(() => ({
+  start: windowStart.value,
+  end: windowEnd.value,
+  accountIds: selectedAccountIds.value,
+  overrides: previewOverrides.value,
+  // A dip that has already happened is history, not a forecast, so the
+  // verdict starts the day after today even though the chart opens earlier.
+  verdictFrom: addDays(today.value, 1),
+}))
+
+const projection = computed(() => project(data.value, forecastWindow.value))
 
 /**
  * The same window over *every* account, for the legend only.
@@ -254,6 +255,11 @@ const lines = computed(() =>
 // reads one summary either way, and the engine found that low point in the same
 // pass that built the series.
 const verdict = computed(() => evaluate(projection.value.combinedSummary, safetyCushion.value))
+
+/** Which bills to move to after the next payday, when that alone clears the dip. */
+const suggestedMoves = computed(() =>
+  billsToMove(data.value, forecastWindow.value, projection.value, safetyCushion.value),
+)
 
 const occurrencesByDay = computed(() => {
   const byDay = new Map<IsoDate, Occurrence[]>()
@@ -700,7 +706,7 @@ async function quickResetOccurrence(target: OccurrenceRevert): Promise<void> {
         @select-day="openDay"
       />
 
-      <LowestBalanceCard :verdict="verdict" :today="today" />
+      <LowestBalanceCard :verdict="verdict" :today="today" :bills-to-move="suggestedMoves" />
 
         <UpcomingCard
           class="lg:col-span-2"

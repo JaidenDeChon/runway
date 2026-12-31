@@ -8,20 +8,30 @@
  * only chooses a tint and a word. The word is the point: the badge stays text,
  * never a bare colour, and the shortfall alert repeats the number rather than
  * leaving it to the red headline.
+ *
+ * When moving a few bills would fix the dip, the alert says which instead. The
+ * amount and the day it would have repeated are already in the badge and under
+ * the balance.
  */
 import { computed } from 'vue'
 import MoneyText from '@/components/MoneyText.vue'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { ARROW_LINK } from '@/lib/arrow-link'
+import { billMoveWording } from '@/lib/bill-move'
 import { formatDateShort, formatDaysAway, formatMoney } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { IsoDate } from '~~/domain/dates'
 import { daysBetween } from '~~/domain/dates'
-import type { Verdict } from '~~/domain/projection'
+import type { Occurrence, Verdict } from '~~/domain/projection'
 
-const props = defineProps<{ verdict: Verdict; today: IsoDate }>()
+const props = defineProps<{
+  verdict: Verdict
+  today: IsoDate
+  /** What `billsToMove` returned: empty when no move would help. */
+  billsToMove: readonly Occurrence[]
+}>()
 
 const BADGE_CLASSES: Record<Verdict['status'], string> = {
   covered: 'bg-chart-positive/12 text-chart-positive',
@@ -36,6 +46,8 @@ const badgeLabel = computed(() => {
   if (props.verdict.status === 'tight') return 'Tight'
   return `Short by ${formatMoney(props.verdict.shortfall)}`
 })
+
+const billMove = computed(() => billMoveWording(props.billsToMove.map(({ label }) => label)))
 
 const meta = computed(() => {
   const lowest = props.verdict.lowest
@@ -69,7 +81,11 @@ const meta = computed(() => {
 
     <div v-if="props.verdict.status === 'short'" class="px-4 lg:px-6">
       <Alert variant="destructive" class="border-destructive/30 bg-destructive/10">
-        <AlertDescription>
+        <template v-if="billMove">
+          <AlertTitle class="font-semibold">{{ billMove.heading }}</AlertTitle>
+          <AlertDescription>{{ billMove.advice }}</AlertDescription>
+        </template>
+        <AlertDescription v-else>
           Projected to dip {{ formatMoney(props.verdict.shortfall) }} below your safety cushion on
           {{ props.verdict.lowest ? formatDateShort(props.verdict.lowest.date) : '' }}.
         </AlertDescription>

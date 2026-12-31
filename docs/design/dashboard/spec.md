@@ -410,6 +410,32 @@ was incomplete, not restrictive.
 
 **Open question 6 (no error state) is now answered** — see the entry below.
 
+### Which bills to move
+
+When moving a few bills to after the next payday would keep the whole forecast at or above the
+cushion, the short alert in the lowest-balance card says so instead of repeating the amount and the
+date, which are already in the badge and under the balance. Jaiden gave the wording (Dec 30, 2026),
+so keep it exactly, with no full stops:
+
+| Bills | Heading | Text |
+|---|---|---|
+| 1 | `Rent is going to put you below your minimum threshold` | `We recommend moving Rent to after your next payday` |
+| 2 | `Rent and 1 other are going to put you below your minimum threshold` | `We recommend moving Rent and Internet to after your next payday` |
+| 3+ | `Rent and 2 others are going to put you below your minimum threshold` | `We recommend moving Rent, Internet, and Electric to after your next payday` |
+
+It names the fewest bills that are enough, biggest first, and never a date. "Minimum threshold" is
+the safety cushion; the rest of the app keeps its own word for it.
+
+The original alert (**Projected to dip…**) stays whenever that advice wouldn't be true:
+
+- no payday in the forecast
+- the balance is still below the cushion after the next payday
+- moving every bill due before then isn't enough
+- the payday that would help isn't the next one
+
+No design covers this, so it uses the alert the card already had. `billsToMove` in
+`domain/bill-move.ts` makes the choice, and `docs/engine/README.md` explains how.
+
 ### The line steps on the day money moves
 
 The line no longer draws a diagonal between two days' points. Each `DayPoint`'s balance is true as

@@ -5,7 +5,8 @@
 -- Everything here is synthetic. No real balances, no real people, no real
 -- institution data — ever. See docs/database/local-development.md.
 --
--- Four users exist. Two of them are there because the RLS suite must prove
+-- Four users exist, plus three at the bottom of this file who are short only
+-- until payday. Two of the four are there because the RLS suite must prove
 -- that user A cannot read user B's rows; the third is a scenario the app needs
 -- and neither of the others provides; the fourth (issue #7) is the empty
 -- household the accounts screen and its E2E suite write into. Their ids are
@@ -15,6 +16,9 @@
 --   user B  00000000-0000-4000-8000-00000000000b  user-b@runway.test / runway-local-b
 --   user C  00000000-0000-4000-8000-00000000000c  user-c@runway.test / runway-local-c
 --   user D  00000000-0000-4000-8000-00000000000d  user-d@runway.test / runway-local-d
+--   user E  00000000-0000-4000-8000-00000000000e  user-e@runway.test / runway-local-e
+--   user F  00000000-0000-4000-8000-00000000000f  user-f@runway.test / runway-local-f
+--   user G  00000000-0000-4000-8000-000000000010  user-g@runway.test / runway-local-g
 --
 -- These passwords are local-only fixtures with no value outside this machine.
 --
@@ -39,7 +43,10 @@ where id in (
   '00000000-0000-4000-8000-00000000000a',
   '00000000-0000-4000-8000-00000000000b',
   '00000000-0000-4000-8000-00000000000c',
-  '00000000-0000-4000-8000-00000000000d'
+  '00000000-0000-4000-8000-00000000000d',
+  '00000000-0000-4000-8000-00000000000e',
+  '00000000-0000-4000-8000-00000000000f',
+  '00000000-0000-4000-8000-000000000010'
 );
 
 -- The empty-string token columns are not decoration: gotrue scans them into Go
@@ -458,3 +465,77 @@ insert into public.dashboard_hidden_accounts (user_id, account_id) values
 insert into public.balance_readings (user_id, account_id, balance_cents, as_of) values
   ('00000000-0000-4000-8000-00000000000b', '10000000-0000-4000-8000-00000000000b',
    85000, '2026-08-14');
+
+-- ── users E, F and G: short only until payday ───────────────────────────────
+-- What the dashboard's "move this bill to after your next payday" alert needs:
+-- a dip that the next paycheck ends. The three differ only in their opening
+-- balance, so that one, two and three bills have to move
+-- (domain/bill-move.test.ts works the same figures through).
+--
+-- Dated from today, unlike everyone above. "Your next payday" stops being the
+-- one that helps as soon as it has gone by, so a pinned date would keep this
+-- state for a week. Added after the occurrence generator on purpose: the app
+-- fills in their occurrences the first time it loads, as it does for a new user.
+create temporary table payday_households as
+select ('00000000-0000-4000-8000-' || suffix)::uuid as user_id,
+       ('10000000-0000-4000-8000-' || suffix)::uuid as account_id,
+       'user-' || letter || '@runway.test' as email,
+       'runway-local-' || letter as password,
+       balance_cents
+from (values
+  ('00000000000e', 'e', 90000),
+  ('00000000000f', 'f', 40000),
+  ('000000000010', 'g', 35000)
+) as household (suffix, letter, balance_cents);
+
+insert into auth.users (
+  instance_id, id, aud, role, email, encrypted_password,
+  email_confirmed_at, created_at, updated_at,
+  raw_app_meta_data, raw_user_meta_data,
+  confirmation_token, recovery_token, email_change_token_new, email_change,
+  email_change_token_current, reauthentication_token,
+  is_super_admin, is_sso_user, is_anonymous
+)
+select '00000000-0000-0000-0000-000000000000', user_id, 'authenticated', 'authenticated',
+       email, extensions.crypt(password, extensions.gen_salt('bf')),
+       now(), now(), now(),
+       '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb,
+       '', '', '', '', '', '',
+       false, false, false
+from payday_households;
+
+insert into auth.identities (
+  provider_id, user_id, identity_data, provider,
+  last_sign_in_at, created_at, updated_at
+)
+select user_id::text, user_id,
+       jsonb_build_object(
+         'sub', user_id::text, 'email', email,
+         'email_verified', true, 'phone_verified', false
+       ),
+       'email', now(), now(), now()
+from payday_households;
+
+insert into public.accounts (id, user_id, name, color, balance_cents, balance_as_of)
+select account_id, user_id, 'Checking', 'chart-3', balance_cents, current_date
+from payday_households;
+
+-- The sign-up trigger made each settings row already.
+update public.user_settings
+set cushion_cents = 30000
+where user_id in (select user_id from payday_households);
+
+insert into public.recurring_rules (
+  user_id, account_id, name, kind, amount_cents, cadence, anchor_date
+)
+select user_id, account_id, name, kind::public.recurring_kind, amount_cents,
+       cadence::public.recurring_cadence, current_date + days_away
+from payday_households
+cross join (values
+  ('Electric', 'bill', 8000, 'monthly', 4),
+  ('Rent', 'bill', 70000, 'monthly', 6),
+  ('Internet', 'bill', 12000, 'monthly', 8),
+  ('Paycheck', 'income', 180000, 'biweekly', 10)
+) as rule (name, kind, amount_cents, cadence, days_away);
+
+drop table payday_households;

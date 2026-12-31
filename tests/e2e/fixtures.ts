@@ -115,6 +115,16 @@ export async function mintBrowserSession(user: SeedUser): Promise<BrowserSession
   }
 }
 
+/** Puts a minted session into the browser, ready for the first server render. */
+export async function installSession(
+  context: import('@playwright/test').BrowserContext,
+  baseURL: string | undefined,
+  { cookies }: BrowserSession,
+): Promise<void> {
+  const url = baseURL ?? 'http://127.0.0.1:3000'
+  await context.addCookies(cookies.map(({ name, value }) => ({ name, value, url })))
+}
+
 /**
  * Proves a minted token actually authenticates, before any test relies on it.
  *
@@ -276,13 +286,7 @@ export const test = base.extend<RunwayFixtures>({
     // *server* render already sees the session — which is the point of cookies
     // over `localStorage`, and what stops a protected page redirecting once
     // before settling.
-    await context.addCookies(
-      session.cookies.map((cookie) => ({
-        name: cookie.name,
-        value: cookie.value,
-        url: baseURL ?? 'http://127.0.0.1:3000',
-      })),
-    )
+    await installSession(context, baseURL, session)
     await use(page)
   },
 
@@ -301,13 +305,7 @@ export const test = base.extend<RunwayFixtures>({
   },
 
   emptyHouseholdPage: async ({ page, context, baseURL, emptyHouseholdSession }, use) => {
-    await context.addCookies(
-      emptyHouseholdSession.cookies.map((cookie) => ({
-        name: cookie.name,
-        value: cookie.value,
-        url: baseURL ?? 'http://127.0.0.1:3000',
-      })),
-    )
+    await installSession(context, baseURL, emptyHouseholdSession)
     await use(page)
   },
 
@@ -322,13 +320,7 @@ export const test = base.extend<RunwayFixtures>({
   },
 
   shortHouseholdPage: async ({ page, context, baseURL, shortHouseholdSession }, use) => {
-    await context.addCookies(
-      shortHouseholdSession.cookies.map((cookie) => ({
-        name: cookie.name,
-        value: cookie.value,
-        url: baseURL ?? 'http://127.0.0.1:3000',
-      })),
-    )
+    await installSession(context, baseURL, shortHouseholdSession)
     await use(page)
   },
 })

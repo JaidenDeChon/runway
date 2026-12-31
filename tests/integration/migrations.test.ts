@@ -177,6 +177,9 @@ describe.skipIf(LOCAL_STACK === null)('the running database', () => {
         'user-b@runway.test',
         'user-c@runway.test',
         'user-d@runway.test',
+        'user-e@runway.test',
+        'user-f@runway.test',
+        'user-g@runway.test',
       ])
     } finally {
       await sql.end()
