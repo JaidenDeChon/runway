@@ -20,6 +20,7 @@ const row = (over: Partial<AccountRow> = {}): AccountRow => ({
   color: 'chart-2',
   balance_cents: 214_000,
   balance_as_of: '2026-08-15',
+  balance_source: 'manual',
   archived_on: null,
   created_at: '2026-08-01T00:00:00Z',
   updated_at: '2026-08-01T00:00:00Z',

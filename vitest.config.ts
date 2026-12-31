@@ -40,6 +40,11 @@ export default defineConfig({
             // Tests for the repo's own scripts, such as the copy humanizer's
             // detail guard. Pure logic over strings and a temp directory.
             'tests/scripts/**/*.test.ts',
+            // Server modules written as plain functions over ports (Plaid's
+            // `server/lib/plaid/`): no Nitro boot, no network, no database.
+            // The routes that wire them to h3 and Supabase are thin and are
+            // covered by the integration project instead.
+            'server/**/*.test.ts',
           ],
         },
         resolve: {
