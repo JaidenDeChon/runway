@@ -10,12 +10,19 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { addDays } from '../../domain/dates'
+import { LARGE_HOUSEHOLD_SIZE, LARGE_HOUSEHOLD_TODAY } from '../../domain/fixtures/large-household'
 import { asUserInRolledBackTx, LOCAL_STACK } from '../support/database'
 
 const HOUSEHOLDS = 20
 /** The most rows the API returns at once, which is what each read asks for. */
 const PAGE_ROWS = 1000
 const FIRST_HOUSEHOLD = '10000000-0000-4000-8000-000000000001'
+
+const { accounts, rules, historyDays, daysBetweenReadings } = LARGE_HOUSEHOLD_SIZE
+const HISTORY_START = addDays(LARGE_HOUSEHOLD_TODAY, -historyDays)
+const READINGS = Math.floor(historyDays / daysBetweenReadings)
+const RULES_PER_ACCOUNT = rules / accounts
 
 const FILL = `
   insert into auth.users (id, instance_id, aud, role, email)
@@ -25,21 +32,21 @@ const FILL = `
     from generate_series(1, ${HOUSEHOLDS}) n;
 
   insert into public.accounts (user_id, name, color, balance_cents, balance_as_of)
-  select u.id, 'plan ' || n, 'chart-2', 1000, '2026-08-15'
-    from auth.users u, generate_series(1, 10) n where u.email like 'plan-%';
+  select u.id, 'plan ' || n, 'chart-2', 1000, '${LARGE_HOUSEHOLD_TODAY}'
+    from auth.users u, generate_series(1, ${accounts}) n where u.email like 'plan-%';
 
   insert into public.transactions (user_id, account_id, occurred_on, amount_cents, description)
-  select a.user_id, a.id, date '2024-08-15' + n, -1 - n, 'Transaction'
-    from public.accounts a, generate_series(0, 730) n where a.name like 'plan %';
+  select a.user_id, a.id, date '${HISTORY_START}' + n, -1 - n, 'Transaction'
+    from public.accounts a, generate_series(0, ${historyDays}) n where a.name like 'plan %';
 
   insert into public.balance_readings (user_id, account_id, balance_cents, as_of)
-  select a.user_id, a.id, n, date '2024-08-15' + n * 7
-    from public.accounts a, generate_series(0, 103) n where a.name like 'plan %';
+  select a.user_id, a.id, n, date '${HISTORY_START}' + n * ${daysBetweenReadings}
+    from public.accounts a, generate_series(1, ${READINGS}) n where a.name like 'plan %';
 
   insert into public.recurring_rules
          (user_id, account_id, name, kind, amount_cents, cadence, anchor_date)
   select a.user_id, a.id, 'plan rule ' || n, 'bill', 100, 'weekly', '2026-05-01'
-    from public.accounts a, generate_series(1, 5) n where a.name like 'plan %';
+    from public.accounts a, generate_series(1, ${RULES_PER_ACCOUNT}) n where a.name like 'plan %';
 
   insert into public.occurrences
          (user_id, account_id, rule_id, projected_date, projected_amount_cents, is_overridden)
@@ -47,8 +54,11 @@ const FILL = `
     from public.recurring_rules r, generate_series(0, 64) n where r.name like 'plan rule %';
 
   insert into public.transaction_imports (user_id, account_id, covers_from, covers_to)
-  select a.user_id, a.id, date '2024-08-15' + n * 7, date '2024-08-21' + n * 7
-    from public.accounts a, generate_series(0, 103) n where a.name like 'plan %';
+  select a.user_id, a.id, w.starts_on, w.starts_on + ${daysBetweenReadings - 1}
+    from public.accounts a,
+         lateral (select date '${HISTORY_START}' + n * ${daysBetweenReadings} as starts_on
+                    from generate_series(1, ${READINGS}) n) w
+   where a.name like 'plan %';
 
   analyze public.accounts, public.transactions, public.balance_readings,
           public.recurring_rules, public.occurrences, public.transaction_imports;
