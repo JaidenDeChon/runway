@@ -18,4 +18,4 @@
  * where the link sits in its card, not what a link is.
  */
 export const ARROW_LINK =
-  'inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
+  'inline-flex min-h-11 items-center text-sm font-medium text-link hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'

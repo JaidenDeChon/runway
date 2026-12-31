@@ -82,7 +82,7 @@ function keyFor(occurrence: Occurrence): string {
       <!-- The bar says the mode is on; this says what it means *here*, where
            the buttons are, because a field that writes and a field that
            previews look identical. -->
-      <p v-if="props.whatIf" class="mt-1 text-sm text-chart-5">
+      <p v-if="props.whatIf" class="mt-1 text-sm text-what-if">
         <WhatIfMark class="inline size-3.5 align-[-0.125em]" />
         Amounts you change here are previewed, not saved.
       </p>

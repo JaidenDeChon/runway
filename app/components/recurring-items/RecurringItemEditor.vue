@@ -135,7 +135,7 @@ const dayHint = computed(() => daySetHint(form))
 // are overridden because the shadcn toggle styles both, and tailwind-merge
 // only drops a class when the replacement carries the same variant.
 const DAY_TOGGLE = [
-  'h-9 min-w-0 rounded-md px-0',
+  'h-11 min-w-0 rounded-md px-0 lg:h-9',
   'aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground',
   'aria-pressed:hover:bg-primary/90 aria-pressed:hover:text-primary-foreground',
   'data-[state=on]:bg-primary',
@@ -223,7 +223,7 @@ async function onDelete(): Promise<void> {
         :model-value="form.type"
         @update:model-value="(value) => value && (form.type = value as RecurringKind)"
       >
-        <TabsList :class="cn(SEGMENTED_TRACK, 'h-11 w-full')">
+        <TabsList :class="cn(SEGMENTED_TRACK, 'w-full')">
           <TabsTrigger value="bill" :class="cn(SEGMENTED_SEGMENT, 'flex-1')">Bill</TabsTrigger>
           <TabsTrigger value="income" :class="cn(SEGMENTED_SEGMENT, 'flex-1')">Income</TabsTrigger>
         </TabsList>
@@ -335,10 +335,10 @@ async function onDelete(): Promise<void> {
             v-for="option in DAY_OF_MONTH_OPTIONS"
             :key="option.value"
             :value="option.value"
-            :aria-label="option.name"
             :class="cn(DAY_TOGGLE, option.value < 0 && 'col-span-4')"
           >
-            {{ option.label }}
+            <span class="sr-only">{{ option.name }}</span>
+            <span aria-hidden="true">{{ option.label }}</span>
           </ToggleGroupItem>
         </ToggleGroup>
         <p id="recurring-days-help" class="text-xs text-muted-foreground">{{ dayHint }}</p>
@@ -362,10 +362,10 @@ async function onDelete(): Promise<void> {
             v-for="option in WEEKDAY_OPTIONS"
             :key="option.value"
             :value="option.value"
-            :aria-label="option.name"
             :class="DAY_TOGGLE"
           >
-            {{ option.label }}
+            <span class="sr-only">{{ option.name }}</span>
+            <span aria-hidden="true">{{ option.label }}</span>
           </ToggleGroupItem>
         </ToggleGroup>
         <p id="recurring-days-help" class="text-xs text-muted-foreground">{{ dayHint }}</p>

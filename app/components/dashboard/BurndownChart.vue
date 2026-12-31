@@ -663,7 +663,7 @@ function onFocus(): void {
 
     <p id="burndown-help" class="sr-only">
       Use the left and right arrow keys to move through the forecast day by day, and Enter to open
-      that day's detail.
+      that day's detail. The same figures are in a table: press View as table, after the chart.
     </p>
     <p class="sr-only" aria-live="polite">{{ announcement }}</p>
   </div>

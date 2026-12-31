@@ -10,6 +10,7 @@
  * from `#shared/auth/errors`, which is where the "never reveal whether an email
  * is registered" rule is enforced and tested.
  */
+
 import { ref } from 'vue'
 import AuthCard from '@/components/auth/AuthCard.vue'
 import AuthMessage from '@/components/auth/AuthMessage.vue'
@@ -18,6 +19,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { AuthActionResult } from '@/composables/useAuthActions'
+import { STANDALONE_LINK } from '@/lib/standalone-link'
+import { cn } from '@/lib/utils'
 
 definePageMeta({ layout: 'auth' })
 useHead({ title: 'Sign in · Runway' })
@@ -71,7 +74,7 @@ const onMagicLinkSubmit = () => run(() => signInWithMagicLink(email.value))
               <Label for="sign-in-password">Password</Label>
               <NuxtLink
                 to="/forgot-password"
-                class="text-xs text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+                :class="cn(STANDALONE_LINK, 'text-xs text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline')"
               >
                 Forgot password?
               </NuxtLink>

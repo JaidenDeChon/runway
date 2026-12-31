@@ -249,7 +249,7 @@ test.describe('ending a rule', () => {
 
     await expect(row.getByText('Ended', { exact: false })).toBeVisible()
     // Not signalled by colour alone — the accessible name says so too.
-    await expect(page.getByRole('button', { name: 'Edit E2E Ending Rent, ended' })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Edit E2E Ending Rent .*Ended/ })).toBeVisible()
 
     // AC5 is explicitly non-destructive: the row stays, editable, after reload.
     await gotoHydrated(page, '/recurring-items')
@@ -452,7 +452,8 @@ test.describe('moving an item to another account (issue #69)', () => {
     await page.locator('#recurring-amount').fill('50')
     await pickCadence(dialog, page, 'Biweekly')
     await page.locator('#recurring-next-occurrence').fill(anchor)
-    const live = page.getByRole('button', { name: 'Edit E2E Mover', exact: true })
+    // The live row, not the ended one: a row's name goes on to say its schedule.
+    const live = page.getByRole('button', { name: /^Edit E2E Mover .*next/ })
     await clickUntil(dialog.getByRole('button', { name: 'Add recurring item' }), live)
 
     await clickUntil(live, dialog)
@@ -495,7 +496,7 @@ test.describe('moving an item to another account (issue #69)', () => {
       await expect(live.getByText(`next ${shortDate(nextDate)}`, { exact: false })).toBeVisible()
       await expect(
         page
-          .getByRole('button', { name: 'Edit E2E Mover, ended' })
+          .getByRole('button', { name: /^Edit E2E Mover .*Ended/ })
           .getByText('E2E Move From', { exact: false }),
       ).toBeVisible()
     }

@@ -75,6 +75,11 @@ const mapping = computed<CsvMapping>(() => ({
 const reading = computed(() => readCsv(props.table, mapping.value))
 const problems = computed(() => reading.value.problems)
 const sample = computed(() => reading.value.statement?.transactions.slice(0, SAMPLE_ROWS) ?? [])
+/** Said aloud as the choices change, since the rows below change out of sight. */
+const outcome = computed(() => {
+  const readable = countOf(reading.value.statement?.transactions.length ?? 0, 'row')
+  return `${readable} can be read, ${problems.value.length} can't.`
+})
 const canContinue = computed(
   () => reading.value.statement !== null && (problems.value.length === 0 || leaveOutProblems.value),
 )
@@ -131,6 +136,7 @@ function onContinue(): void {
       <ImportSelect id="import-in" v-model="form.in" label="Money in" :options="columns" />
     </div>
 
+    <p class="sr-only" aria-live="polite">{{ outcome }}</p>
     <section aria-labelledby="import-sample" class="rounded-md border p-3">
       <h3 id="import-sample" class="text-sm font-medium">How the first rows read</h3>
       <ul v-if="sample.length > 0" class="mt-2 flex flex-col gap-2">

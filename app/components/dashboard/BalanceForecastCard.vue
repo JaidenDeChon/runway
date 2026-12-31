@@ -8,10 +8,11 @@
  * them means anything anywhere else on the screen.
  */
 
-import { Settings2 } from '@lucide/vue'
+import { ChartLine, Settings2, Table2 } from '@lucide/vue'
 import AccountLegendRow from '@/components/dashboard/AccountLegendRow.vue'
 import BurndownChart from '@/components/dashboard/BurndownChart.vue'
 import ChartDensityPanel from '@/components/dashboard/ChartDensityPanel.vue'
+import ForecastTable from '@/components/dashboard/ForecastTable.vue'
 import StaleBalancesAlert from '@/components/dashboard/StaleBalancesAlert.vue'
 import ResponsiveEditor from '@/components/ResponsiveEditor.vue'
 import { Button } from '@/components/ui/button'
@@ -23,6 +24,7 @@ import WhatIfMark from '@/components/WhatIfMark.vue'
 import type { ChartDensity, ChartSeries, LegendEntry } from '@/lib/burndown'
 import { SEGMENTED_SEGMENT, SEGMENTED_TRACK } from '@/lib/segmented-control'
 import { cn } from '@/lib/utils'
+import { WHAT_IF_BANNER } from '@/lib/what-if-style'
 import type { BalanceReadings } from '~~/domain/accounts'
 import type { IsoDate } from '~~/domain/dates'
 import type { MinorUnits } from '~~/domain/money'
@@ -63,6 +65,10 @@ const emit = defineEmits<{
   selectDay: [date: IsoDate]
 }>()
 
+// Not remembered: the chart is what this card is, and the table is somewhere to
+// look something up.
+const showsTable = ref(false)
+
 const HORIZONS = [30, 60, 90] as const
 
 function setHorizon(value: unknown): void {
@@ -79,7 +85,7 @@ function setHorizon(value: unknown): void {
   >
     <p
       v-if="props.whatIf"
-      class="mx-4 mb-3 flex items-center gap-2 rounded-md border border-dashed border-chart-5 bg-chart-5/10 px-3 py-2 text-sm font-medium text-chart-5 lg:mx-5"
+      :class="cn(WHAT_IF_BANNER, 'mx-4 mb-3 lg:mx-5')"
     >
       <WhatIfMark class="size-4 shrink-0" />
       Previewing what-if — not saved
@@ -178,6 +184,14 @@ function setHorizon(value: unknown): void {
         v-if="props.loading"
         :class="cn('w-full rounded-lg', props.desktop ? 'aspect-[860/460]' : 'aspect-[720/400]')"
       />
+      <ForecastTable
+        v-else-if="showsTable"
+        :days="props.days"
+        :series="props.series"
+        :combined="props.combined"
+        :occurrences-by-day="props.occurrencesByDay"
+        :today-index="props.todayIndex"
+      />
       <BurndownChart
         v-else
         :days="props.days"
@@ -195,7 +209,14 @@ function setHorizon(value: unknown): void {
       />
     </div>
 
-    <Separator class="mt-4" />
+    <div class="mt-2 flex justify-end px-4 lg:px-5">
+      <Button variant="ghost" size="sm" :disabled="props.loading" @click="showsTable = !showsTable">
+        <component :is="showsTable ? ChartLine : Table2" aria-hidden="true" class="size-4" />
+        {{ showsTable ? 'View as chart' : 'View as table' }}
+      </Button>
+    </div>
+
+    <Separator class="mt-2" />
 
     <div class="flex flex-wrap items-center gap-x-5 px-4 pt-2 lg:px-5">
       <AccountLegendRow

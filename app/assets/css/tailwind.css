@@ -34,6 +34,9 @@
     --color-chart-1: var(--chart-1);
     --color-ring: var(--ring);
     --color-input: var(--input);
+    --color-control: var(--control);
+    --color-link: var(--link);
+    --color-what-if: var(--what-if);
     --color-border: var(--border);
     --color-destructive: var(--destructive);
     --color-accent-foreground: var(--accent-foreground);
@@ -57,6 +60,8 @@
 }
 
 :root {
+    /* Native controls, like the date field's calendar button, follow the theme. */
+    color-scheme: light;
     --card: oklch(1 0 0);
     --card-foreground: oklch(0.145 0 0);
     --popover: oklch(1 0 0);
@@ -66,30 +71,40 @@
     --secondary: oklch(0.967 0.001 286.375);
     --secondary-foreground: oklch(0.21 0.006 285.885);
     --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
+    --muted-foreground: oklch(0.53 0 0);
     --accent: oklch(0.97 0 0);
     --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
+    --destructive: oklch(0.505 0.213 27.518);
     --border: oklch(0.922 0 0);
     --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
+    /* The edge of a checkbox, radio or switch. That edge is all there is to see
+       of one that is off, so unlike --input it has to stand out by 3:1. */
+    --control: oklch(0.62 0 0);
+    /* --primary as text. The dark theme's --primary is a button fill, far too
+       dark to read as words on a dark surface. */
+    --link: var(--primary);
+    /* The theme's own foreground, because the ring is drawn at half strength
+       and still has to be seen. */
+    --ring: var(--foreground);
     /* Chart ramp. Roles are fixed across the app and must not be reassigned:
        --chart-1 is the combined burndown line, --chart-5 is what-if/warning
        tinting, and only --chart-2/-3/-4 are offered as account line colors.
        Because those three are a user-facing picker, they are deliberately
        spread across hue families (green / blue / indigo) so the swatches stay
        tellable apart — an all-blue ramp makes the picker useless. */
-    --chart-1: oklch(0.723 0.166 152.5);
-    --chart-2: oklch(0.696 0.155 162.5);
+    --chart-1: oklch(0.64 0.165 152.5);
+    --chart-2: oklch(0.62 0.135 162.5);
     --chart-3: oklch(0.623 0.171 245.2);
     --chart-4: oklch(0.548 0.203 276.4);
     --chart-5: oklch(0.769 0.158 78.4);
+    /* --chart-5 as text, for the same reason --link exists. */
+    --what-if: oklch(0.51 0.11 75);
     /* Verdict colors. Money-positive has no counterpart in the base shadcn
        token set, and the covered/short verdict is the point of the shortfall
        screen, so it gets a real token rather than a borrowed one. */
-    --chart-positive: oklch(0.548 0.148 152.5);
-    --chart-negative: oklch(0.577 0.245 27.325);
-    --chart-warning: oklch(0.632 0.148 70.1);
+    --chart-positive: oklch(0.48 0.13 152.5);
+    --chart-negative: oklch(0.505 0.213 27.518);
+    --chart-warning: oklch(0.51 0.115 70.1);
     --radius: 0.625rem;
     --sidebar: oklch(0.985 0 0);
     --sidebar-foreground: oklch(0.145 0 0);
@@ -98,12 +113,13 @@
     --sidebar-accent: oklch(0.97 0 0);
     --sidebar-accent-foreground: oklch(0.205 0 0);
     --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
+    --sidebar-ring: var(--ring);
     --background: oklch(1 0 0);
     --foreground: oklch(0.145 0 0);
 }
 
 .dark {
+    color-scheme: dark;
     --background: oklch(0.145 0 0);
     --foreground: oklch(0.985 0 0);
     --card: oklch(0.205 0 0);
@@ -121,13 +137,16 @@
     --destructive: oklch(0.704 0.191 22.216);
     --border: oklch(1 0 0 / 10%);
     --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
+    --control: oklch(0.556 0 0);
+    --link: oklch(0.707 0.165 254.624);
+    --ring: var(--foreground);
     /* Same roles as light, lifted for contrast against the dark surface. */
     --chart-1: oklch(0.792 0.162 152.8);
     --chart-2: oklch(0.765 0.150 163.0);
     --chart-3: oklch(0.707 0.152 245.5);
     --chart-4: oklch(0.652 0.176 276.8);
     --chart-5: oklch(0.828 0.148 79.0);
+    --what-if: var(--chart-5);
     --chart-positive: oklch(0.792 0.162 152.8);
     --chart-negative: oklch(0.704 0.191 22.216);
     --chart-warning: oklch(0.828 0.148 79.0);
@@ -138,7 +157,7 @@
     --sidebar-accent: oklch(0.269 0 0);
     --sidebar-accent-foreground: oklch(0.985 0 0);
     --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+    --sidebar-ring: var(--ring);
 }
 
 @layer base {
@@ -152,4 +171,16 @@
   button:not(:disabled), [role="button"]:not(:disabled) {
     cursor: pointer;
     }
+
+  /* Someone who asked their device for less motion gets none: things appear and
+     change where they are. Durations are cut rather than set to zero because
+     dialogs wait for their closing animation to end before they go. */
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after {
+      animation-duration: 1ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 1ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }

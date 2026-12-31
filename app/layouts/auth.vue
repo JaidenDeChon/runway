@@ -25,7 +25,9 @@
         <span class="text-lg font-semibold tracking-tight lg:text-xl">Runway</span>
       </header>
 
-      <slot />
+      <main class="flex flex-col gap-6">
+        <slot />
+      </main>
     </div>
   </div>
 </template>

@@ -136,6 +136,7 @@ const describedLabel = computed(() =>
 
 <template>
   <div
+    data-slot="money-field"
     :class="
       cn(
         FIELD_SHELL,
@@ -171,7 +172,7 @@ const describedLabel = computed(() =>
         cn(
           // Pulled back by its own padding so the glyphs, not the hit area,
           // align with the shell's inset.
-          '-ml-2 flex h-11 shrink-0 items-center gap-1 rounded-full px-2 font-mono text-sm lg:h-9',
+          '-ml-2 flex h-11 min-w-11 shrink-0 items-center gap-1 rounded-full px-2 font-mono text-sm lg:h-9 lg:min-w-0',
           'focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
           negative ? 'text-destructive' : 'text-muted-foreground',
         )

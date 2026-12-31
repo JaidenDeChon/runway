@@ -50,9 +50,9 @@ const canPromote = computed(() => props.editCount > 0)
       class="pointer-events-auto w-full max-w-[560px] rounded-lg border border-dashed border-chart-5 bg-card px-3 py-2 shadow-lg"
     >
       <div class="flex items-center gap-3">
-        <WhatIfMark class="size-4 shrink-0 text-chart-5" />
+        <WhatIfMark class="size-4 shrink-0 text-what-if" />
         <div class="min-w-0 flex-1">
-          <p class="truncate text-sm font-medium text-chart-5">What-if preview — not saved</p>
+          <p class="truncate text-sm font-medium text-what-if">What-if preview — not saved</p>
           <p class="truncate text-xs text-muted-foreground">{{ summary }}</p>
         </div>
         <div class="flex shrink-0 items-center gap-2">

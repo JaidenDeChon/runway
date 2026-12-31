@@ -49,6 +49,7 @@ import { Switch } from '@/components/ui/switch'
 import WhatIfMark from '@/components/WhatIfMark.vue'
 import { useWhatIf } from '@/composables/useWhatIf'
 import { cn } from '@/lib/utils'
+import { WHAT_IF_ACCENT } from '@/lib/what-if-style'
 
 const whatIf = useWhatIf()
 /** Pulled out so the template reads a top-level ref, which Vue unwraps for it. */
@@ -74,7 +75,7 @@ function setWhatIf(value: boolean): void {
       cn(
         buttonVariants({ variant: 'outline', size: 'sm' }),
         'cursor-pointer gap-2 has-focus-visible:border-ring has-focus-visible:ring-3 has-focus-visible:ring-ring/50',
-        on ? 'border-chart-5 text-chart-5 hover:text-chart-5' : 'text-muted-foreground',
+        on ? [WHAT_IF_ACCENT, 'hover:text-what-if'] : 'text-muted-foreground',
       )
     "
     data-slot="what-if-toggle"

@@ -52,6 +52,7 @@ import { overrideSummary, splitConsequence } from '@/lib/occurrence-editor'
 import { SEGMENTED_SEGMENT, SEGMENTED_TRACK } from '@/lib/segmented-control'
 import { cn } from '@/lib/utils'
 import { discardPrompt } from '@/lib/what-if'
+import { WHAT_IF_BANNER } from '@/lib/what-if-style'
 import type { IsoDate } from '~~/domain/dates'
 import type { MinorUnits } from '~~/domain/money'
 import type { OverrideScope } from '~~/domain/overrides'
@@ -249,7 +250,7 @@ const submitLabel = computed(() => {
          neither fully readable. -->
     <div v-if="pendingExit" class="flex flex-col gap-4">
       <p
-        class="flex items-start gap-2 rounded-md border border-dashed border-chart-5 bg-chart-5/10 px-3 py-2 text-sm font-medium text-chart-5"
+        :class="cn(WHAT_IF_BANNER, 'items-start')"
       >
         <WhatIfMark class="mt-0.5 size-4 shrink-0" />
         {{ discardMessage }}
@@ -282,7 +283,7 @@ const submitLabel = computed(() => {
            for dark surfaces. -->
       <div v-if="props.whatIf" class="sticky top-0 z-10 -mt-1 bg-card pt-1">
         <p
-          class="flex items-center gap-2 rounded-md border border-dashed border-chart-5 bg-chart-5/10 px-3 py-2 text-sm font-medium text-chart-5"
+          :class="WHAT_IF_BANNER"
         >
           <WhatIfMark class="size-4 shrink-0" />
           What-if — changes here won't be saved
