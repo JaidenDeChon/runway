@@ -21,8 +21,10 @@ const props = withDefaults(
     /** A noun for the spoken label, e.g. the item's name. */
     label?: string
     size?: 'sm' | 'base' | 'lg' | 'xl'
+    /** To the cent, for an amount being checked against a bank's own record. */
+    cents?: boolean
   }>(),
-  { signed: false, colored: false, size: 'base' },
+  { signed: false, colored: false, size: 'base', cents: false },
 )
 
 const SIZES = {
@@ -33,7 +35,7 @@ const SIZES = {
 } as const
 
 const text = computed(() =>
-  props.signed ? formatMoneySigned(props.amount) : formatMoney(props.amount),
+  (props.signed ? formatMoneySigned : formatMoney)(props.amount, { cents: props.cents }),
 )
 
 const tint = computed(() => {
@@ -48,7 +50,9 @@ const tint = computed(() => {
  * survives being read aloud, so signed figures get an explicit spoken label.
  */
 const spoken = computed(() =>
-  props.signed || props.colored ? describeMoneySigned(props.amount, props.label) : undefined,
+  props.signed || props.colored
+    ? describeMoneySigned(props.amount, props.label, { cents: props.cents })
+    : undefined,
 )
 </script>
 

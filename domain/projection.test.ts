@@ -45,6 +45,7 @@ const data = (over: Partial<RunwayData> = {}): RunwayData => ({
   accounts: [account()],
   recurringItems: [],
   transactions: [],
+  recordedSpans: [],
   balanceHistory: [],
   monthlyDiscretionarySpend: 0,
   safetyCushion: 0,
@@ -250,6 +251,51 @@ describe('transfers are balance-neutral', () => {
       { start: SEED_TODAY, end: SEED_TODAY },
     )
     expect(result).toEqual([])
+  })
+})
+
+describe('days a statement has recorded', () => {
+  const account: Account = {
+    id: 'checking',
+    name: 'Checking',
+    balance: 100_000,
+    balanceAsOf: '2026-08-01',
+    color: 'chart-2',
+    isDiscretionarySource: true,
+  }
+  const household = data({
+    accounts: [account],
+    recurringItems: [item({ accountId: 'checking', nextOccurrence: '2026-08-03', amount: 50_000 })],
+    transactions: [
+      {
+        id: 'rent-paid',
+        accountId: 'checking',
+        date: '2026-08-04',
+        amount: -51_000,
+        description: 'RENT',
+      },
+    ],
+    monthlyDiscretionarySpend: 31_000,
+  })
+  const window = { start: '2026-08-01', end: '2026-08-07' }
+  const balancesWith = (over: Partial<RunwayData>) =>
+    project({ ...household, ...over }, window).combined.map((point) => point.balance)
+
+  it('use what happened, not the bill and daily spending that were forecast', () => {
+    const recordedSpans = [{ accountId: 'checking', from: '2026-08-01', to: '2026-08-05' }]
+    // $10 a day resumes on the 6th, the first day nothing has recorded yet.
+    expect(balancesWith({ recordedSpans })).toEqual([
+      100_000, 100_000, 100_000, 49_000, 49_000, 48_000, 47_000,
+    ])
+  })
+
+  it('without one, count the forecast and the transaction both', () => {
+    expect(balancesWith({}).at(-1)).toBe(100_000 - 50_000 - 51_000 - 6_000)
+  })
+
+  it('leave every other account to its forecast', () => {
+    const recordedSpans = [{ accountId: 'savings', from: '2026-08-01', to: '2026-08-05' }]
+    expect(balancesWith({ recordedSpans })).toEqual(balancesWith({}))
   })
 })
 

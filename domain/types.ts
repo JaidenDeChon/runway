@@ -179,6 +179,20 @@ export interface Transaction {
 }
 
 /**
+ * Days on which `transactions` is a complete record of an account, both ends
+ * included, because a bank's own file said so (issue #22).
+ *
+ * A forecast is a guess at what will happen; a statement is what did. On these
+ * days the engine uses the statement and leaves its guesses out, or rent would
+ * be counted once as the recurring bill and again as the payment.
+ */
+export interface RecordedSpan {
+  readonly accountId: string
+  readonly from: IsoDate
+  readonly to: IsoDate
+}
+
+/**
  * Everything the projection engine reads. Screens hold one of these and derive
  * every figure they show from it.
  */
@@ -187,6 +201,8 @@ export interface RunwayData {
   readonly accounts: readonly Account[]
   readonly recurringItems: readonly RecurringItem[]
   readonly transactions: readonly Transaction[]
+  /** Which days `transactions` fully accounts for. Spans may overlap. */
+  readonly recordedSpans: readonly RecordedSpan[]
   /**
    * Readings older than each account's current `balanceAsOf`, oldest first
    * within an account. A reading naming an account not in `accounts` is

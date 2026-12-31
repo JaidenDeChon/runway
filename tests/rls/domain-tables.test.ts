@@ -36,6 +36,7 @@ interface ProbeContext {
   readonly occurrenceId: string
   readonly transactionId: string
   readonly readingId: string
+  readonly importId: string
 }
 
 interface DomainTableProbe {
@@ -44,6 +45,7 @@ interface DomainTableProbe {
     | 'recurring_rules'
     | 'occurrences'
     | 'transactions'
+    | 'transaction_imports'
     | 'balance_readings'
     | 'user_settings'
     | 'dashboard_hidden_accounts'
@@ -135,6 +137,13 @@ async function buildProbeChain(
   `
   if (!reading) throw new Error(`could not create probe balance reading for ${label}`)
 
+  const [imported] = await sql<{ id: string }[]>`
+    insert into public.transaction_imports (user_id, account_id, covers_from, covers_to)
+    values (${user.id}, ${account1.id}, '2026-08-01', '2026-08-02')
+    returning id
+  `
+  if (!imported) throw new Error(`could not create probe import for ${label}`)
+
   await sql`
     insert into public.dashboard_hidden_accounts (user_id, account_id)
     values (${user.id}, ${account1.id})
@@ -148,6 +157,7 @@ async function buildProbeChain(
     occurrenceId: occurrence.id,
     transactionId: transaction.id,
     readingId: reading.id,
+    importId: imported.id,
   }
 }
 
@@ -222,6 +232,20 @@ const descriptors: DomainTableProbe[] = [
     }),
     updateColumn: 'description',
     updateValue: 'clobbered by A',
+  },
+  {
+    table: 'transaction_imports',
+    pk: 'id',
+    probeIdForB: () => contextB.importId,
+    plantPayload: () => ({
+      user_id: USER_B.id,
+      account_id: contextB.account1Id,
+      covers_from: '2026-08-01',
+      covers_to: '2026-08-02',
+    }),
+    updateColumn: 'covers_to',
+    updateValue: '2026-12-31',
+    renderValue: (value) => new Date(value as string | Date).toISOString(),
   },
   {
     table: 'balance_readings',
@@ -493,6 +517,20 @@ describe.skipIf(LOCAL_STACK === null)('domain table isolation', () => {
           sql`
             insert into public.transactions (user_id, account_id, occurred_on, amount_cents, description)
             values (${USER_A.id}, ${contextB.account1Id}, '2026-08-01', 100, 'cross-user')
+          `,
+        ).rejects.toThrow(/foreign key/i)
+      } finally {
+        await sql.end()
+      }
+    })
+
+    it('rejects a transaction_imports row whose account belongs to another user', async () => {
+      const sql = adminSql()
+      try {
+        await expect(
+          sql`
+            insert into public.transaction_imports (user_id, account_id, covers_from, covers_to)
+            values (${USER_A.id}, ${contextB.account1Id}, '2026-08-01', '2026-08-02')
           `,
         ).rejects.toThrow(/foreign key/i)
       } finally {

@@ -128,6 +128,11 @@ for it is undecided (see Open questions).
   export. Deleting an account that recurring items or transfers reference is unhandled; needs a
   decision (see Open questions).
 - **Cancel / ✕ / scrim click** — all close the editor and discard the form.
+- **Import transactions** (issue #22; not in the design) — an outline button beside Add account on
+  desktop and under it on mobile, absent until there is an account. Opens the same
+  sheet or dialog as the editor, with four steps: choose the account and file, match a CSV's
+  columns (skipped for OFX and QFX), check what will be added, done. Nothing is written before the
+  third step's **Import**.
 - **"Connect a bank" card** — inert. Not focusable, not clickable.
 
 ### Business rules that belong in the domain engine, not the component
@@ -229,6 +234,9 @@ Not covered by the repo's token set — see Open questions.
 7. **Dark-mode add button.** In dark the dashed "+ Add account" label reads near-white rather than
    the blue it uses in light, because the design's `--primary` inverts. Confirm that is intended;
    it currently reads as a secondary action in dark and a primary one in light.
+
+8. **Import has no design.** The four steps are built from the editor's own controls and tokens. They
+   need a designer's eye, the column-matching step most of all.
 
 ---
 

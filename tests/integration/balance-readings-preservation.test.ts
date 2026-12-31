@@ -267,6 +267,7 @@ describe.skipIf(LOCAL_STACK === null)(
         accounts: [account],
         recurringItems: [],
         transactions: [],
+        recordedSpans: [],
         balanceHistory: toBalanceHistory(historyResult.data),
         monthlyDiscretionarySpend: 0,
         safetyCushion: 0,

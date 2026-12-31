@@ -19,7 +19,7 @@ import { describe, expect, it } from 'vitest'
 import { addDays, compareDates } from './dates'
 import { transferLegs } from './fixtures/transfer-legs'
 import type { DayPoint, Projection } from './projection'
-import { project } from './projection'
+import { project, transactionsNeededFrom } from './projection'
 import type { Account, RecurringItem, RunwayData, Transaction } from './types'
 
 /** The window every generated case is projected over. Spans a leap day. */
@@ -123,6 +123,7 @@ const dataArb: fc.Arbitrary<RunwayData> = accountsArb.chain((accounts) => {
     .record({
       recurringItems: listOf(itemArb, ids, 6),
       transactions: listOf(transferArb, ids, 4).map((transfers) => transfers.flat()),
+      recordedSpans: fc.constant([]),
       balanceHistory: fc.constant([]),
       monthlyDiscretionarySpend: fc.integer({ min: 0, max: 300_000 }),
       safetyCushion: fc.integer({ min: 0, max: 200_000 }),
@@ -300,6 +301,7 @@ describe('a transfer never moves the combined line', () => {
           date: '2026-01-22',
         }),
       ],
+      recordedSpans: [],
       balanceHistory: [],
       monthlyDiscretionarySpend: 0,
       safetyCushion: 0,
@@ -442,5 +444,64 @@ describe('balances are reported, not clamped', () => {
         expect(lowest(projection)).toBeLessThan(0)
       }),
     )
+  })
+})
+
+describe('transactionsNeededFrom', () => {
+  it('never leaves out a transaction that would have changed a visible balance', () => {
+    const LOOK_BACK_DAYS = 14
+    fc.assert(
+      fc.property(
+        dataArb,
+        windowLengthArb,
+        fc.array(
+          fc.record({
+            offset: fc.integer({ min: -120, max: 30 }),
+            amount: fc.integer({ min: -50_000, max: 50_000 }),
+            onFirst: fc.boolean(),
+          }),
+          { maxLength: 12 },
+        ),
+        fc.array(fc.integer({ min: 1, max: 90 }), { maxLength: 3 }),
+        (base, length, history, readingAges) => {
+          const [first] = base.accounts
+          const last = base.accounts.at(-1)
+          if (!first || !last) return
+          const data: RunwayData = {
+            ...base,
+            transactions: history.map(({ offset, amount, onFirst }, index) => ({
+              id: `t-${index}`,
+              accountId: onFirst ? first.id : last.id,
+              date: addDays(WINDOW_START, offset),
+              amount,
+              description: 'x',
+            })),
+            balanceHistory: readingAges.map((age) => ({
+              accountId: first.id,
+              balance: age * 1_000,
+              asOf: addDays(first.balanceAsOf, -age),
+            })),
+          }
+          const from = transactionsNeededFrom(data.accounts, data.balanceHistory, LOOK_BACK_DAYS)
+          if (from === null) throw new Error('every generated household has an account')
+          const trimmed = {
+            ...data,
+            transactions: data.transactions.filter(({ date }) => compareDates(date, from) >= 0),
+          }
+          // Today is the newest reading's day at the earliest.
+          const today =
+            data.accounts
+              .map(({ balanceAsOf }) => balanceAsOf)
+              .sort()
+              .at(-1) ?? ''
+          const window = { start: addDays(today, -LOOK_BACK_DAYS), end: addDays(today, length) }
+          expect(project(trimmed, window)).toEqual(project(data, window))
+        },
+      ),
+    )
+  })
+
+  it('has nothing to ask for without an account', () => {
+    expect(transactionsNeededFrom([], [], 14)).toBeNull()
   })
 })

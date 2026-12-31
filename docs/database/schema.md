@@ -111,10 +111,22 @@ month" is out of scope, by the issue's own words.
 | `amount_cents` | `bigint` | signed: money in positive, money out negative; `check` rejects `0` |
 | `description` | `text` | 1–200 chars |
 | `transfer_group_id` | `uuid`, nullable | shared by the two halves of a transfer, null otherwise |
+| `source_key` | `text`, nullable | which entry in a bank file this came from; unique per account, so nothing imports twice. Null on anything no import created |
 
 Two partial unique indexes keep a group to at most one half per direction and
 one per account — see [Two transactions, not a
 transfer](#two-transactions-not-a-transfer).
+
+### `transaction_imports`
+
+| column | type | notes |
+|---|---|---|
+| `id` | `uuid` | PK |
+| `user_id`, `account_id` | `uuid` | composite FK → `accounts (user_id, id)`, cascade delete |
+| `covers_from`, `covers_to` | `date` | both ends included; `check` keeps them in order |
+
+One row per imported bank file, written only by `import_transactions`. It holds
+nothing about the file itself — see [What an import covers](#what-an-import-covers).
 
 ### `user_settings`
 
@@ -251,6 +263,32 @@ leaves the other, which still really happened.
 
 `20261229190000_transactions.sql` moved every `transfers` row across, using its
 id as the group id, checked each pair, and dropped the table.
+
+### What an import covers
+
+**Settled by issue #22.** A bank file is a complete record of an account for the
+days it spans, and `transaction_imports` is where that fact lives. Transactions
+alone can't carry it: a day with none might be a quiet day or a day nobody has
+imported.
+
+It matters because the projection already has a guess for those days. Rent paid
+on the 3rd is in the file as a payment and in the forecast as a recurring bill,
+and adding both charges it twice. On covered days the projection uses the file
+and leaves its own bills and daily spending out; everywhere else nothing
+changes. `RunwayData.recordedSpans` carries the days, and the rule is tested in
+`domain/projection.test.ts`.
+
+A bill that was due on a covered day but hasn't reached the bank yet is left out
+too. That is the end-of-day rule every balance reading already follows, not a new
+gap: matching a late payment to its bill is reconciliation (#26).
+
+`import_transactions` writes the transactions, the days and the closing balance
+in one transaction, so a file lands whole or not at all. The balance goes through
+`save_account_balances`, the same writer a typed balance uses. An older balance
+than the account's own is refused, never applied.
+
+**The file is never stored**, and neither is the bank's account number. The
+browser reads it and sends what the preview showed.
 
 ### A set of days, not a longer enum
 

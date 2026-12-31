@@ -160,6 +160,7 @@ function seamMembers(): Set<string> {
 const MUTATIONS = [
   'saveAccount',
   'saveBalances',
+  'importTransactions',
   'archiveAccount',
   'restoreAccount',
   'saveRecurringItem',
@@ -168,6 +169,7 @@ const MUTATIONS = [
   'overrideOccurrence',
   'revertOccurrence',
   'splitRecurringItem',
+  'moveRecurringItem',
   'setSafetyCushion',
   'setTimeZoneOverride',
   'setMonthlyDiscretionarySpend',

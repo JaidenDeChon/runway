@@ -24,8 +24,9 @@
  * `saveBalances` preserve the outgoing reading there before overwriting an
  * account's current one, so a later reading moves the chart from its own day
  * forward instead of rewriting what an earlier one already showed.
- * `RunwayData.transactions` comes from `public.transactions` (issue #56). This
- * file only reads it: no screen records a transaction.
+ * `RunwayData.transactions` comes from `public.transactions` (issue #56), and
+ * `RunwayData.recordedSpans` from `public.transaction_imports`. Both are
+ * written only by `importTransactions` (issue #22), from a bank's own file.
  *
  * The dashboard's two preferences ride on the same `useAsyncData` as
  * everything else, which runs on the server and transfers its payload to the
@@ -80,22 +81,39 @@ import {
   toRevertArgs,
   toSplitArgs,
 } from '@/lib/supabase/occurrences'
+import { readEveryPage } from '@/lib/supabase/pages'
 import {
   RECURRING_RULE_COLUMNS,
   type RecurringItemDraft,
   toRecurringItem,
   toRecurringRuleColumns,
 } from '@/lib/supabase/recurring-items'
-import { TRANSACTION_COLUMNS, toTransaction } from '@/lib/supabase/transactions'
+import {
+  STORED_TRANSACTION_COLUMNS,
+  TRANSACTION_COLUMNS,
+  TRANSACTION_IMPORT_COLUMNS,
+  toImportArgs,
+  toRecordedSpan,
+  toStoredTransaction,
+  toTransaction,
+} from '@/lib/supabase/transactions'
 import type { BalanceReading } from '~~/domain/accounts'
 import { activeAccounts, archivedAccounts } from '~~/domain/accounts'
 import type { IsoDate } from '~~/domain/dates'
-import { desiredOccurrences, materializationWindow } from '~~/domain/materialization'
+import type { StoredTransaction } from '~~/domain/import/duplicates'
+import type { Statement } from '~~/domain/import/statement'
+import {
+  desiredOccurrences,
+  MATERIALIZATION_LOOKBACK_DAYS,
+  materializationWindow,
+} from '~~/domain/materialization'
 import type { MinorUnits } from '~~/domain/money'
 import type { StoredOccurrenceOverride } from '~~/domain/overrides'
+import { transactionsNeededFrom } from '~~/domain/projection'
 import type {
   Account,
   BalanceSnapshot,
+  RecordedSpan,
   RecurringItem,
   RunwayData,
   Transaction,
@@ -113,7 +131,9 @@ interface RemoteHousehold {
   readonly balanceHistory: readonly BalanceSnapshot[]
   /** Persisted single-occurrence edits. See `RunwayData.occurrenceOverrides`. */
   readonly occurrenceOverrides: readonly StoredOccurrenceOverride[]
+  /** Only as far back as a forecast can depend on. See `transactionsNeededFrom`. */
   readonly transactions: readonly Transaction[]
+  readonly recordedSpans: readonly RecordedSpan[]
 }
 
 /** What an anonymous visitor, or a request with no session, sees. */
@@ -125,11 +145,43 @@ const EMPTY_HOUSEHOLD: RemoteHousehold = {
   balanceHistory: [],
   occurrenceOverrides: [],
   transactions: [],
+  recordedSpans: [],
 }
 
 export function useRunwayData() {
   const client = useSupabaseClient()
   const authUser = useAuthUser()
+
+  /**
+   * The transactions a forecast can depend on. A second round trip, because how
+   * far back that is depends on the balances: an account with years of imported
+   * statements needs only what follows its last few readings.
+   */
+  async function readTransactions(
+    accounts: readonly Account[],
+    balanceHistory: readonly BalanceSnapshot[],
+  ): Promise<Transaction[]> {
+    const neededFrom = transactionsNeededFrom(
+      activeAccounts(accounts),
+      balanceHistory,
+      MATERIALIZATION_LOOKBACK_DAYS,
+    )
+    if (neededFrom === null) return []
+    const { data, error } = await readEveryPage((from, to) =>
+      client
+        .from('transactions')
+        .select(TRANSACTION_COLUMNS)
+        .gte('occurred_on', neededFrom)
+        .order('occurred_on', { ascending: false })
+        .order('id', { ascending: true })
+        .range(from, to),
+    )
+    if (error) {
+      console.error('transactions read failed', { code: error.code })
+      throw new Error('load-failed')
+    }
+    return data.map(toTransaction)
+  }
 
   // `useAsyncData` rather than a plugin-driven `useState`: it dedupes across
   // the many components that call this composable, it runs on the server
@@ -153,7 +205,7 @@ export function useRunwayData() {
         hiddenAccountsResult,
         balanceHistoryResult,
         occurrenceOverridesResult,
-        transactionsResult,
+        transactionImportsResult,
       ] = await Promise.all([
         client
           .from('accounts')
@@ -200,14 +252,13 @@ export function useRunwayData() {
           .eq('is_overridden', true)
           .eq('status', 'projected')
           .order('projected_date', { ascending: true }),
-        // Newest first, so if the list ever outgrows PostgREST's `max_rows`
-        // cap (`supabase/config.toml`) it loses the oldest rows, which every
-        // account's current balance already contains.
-        client
-          .from('transactions')
-          .select(TRANSACTION_COLUMNS)
-          .order('occurred_on', { ascending: false })
-          .order('id', { ascending: true }),
+        readEveryPage((from, to) =>
+          client
+            .from('transaction_imports')
+            .select(TRANSACTION_IMPORT_COLUMNS)
+            .order('id', { ascending: true })
+            .range(from, to),
+        ),
       ])
       // The database's own error message can name columns, constraints and
       // policies. It goes nowhere near the UI, and nothing but the code is
@@ -240,20 +291,26 @@ export function useRunwayData() {
         })
         throw new Error('load-failed')
       }
-      if (transactionsResult.error) {
-        console.error('transactions read failed', { code: transactionsResult.error.code })
+      if (transactionImportsResult.error) {
+        console.error('transaction imports read failed', {
+          code: transactionImportsResult.error.code,
+        })
         throw new Error('load-failed')
       }
       const settings = toHouseholdSettings(settingsResult.data)
+      const accounts = (accountsResult.data ?? []).map((row) =>
+        toAccount(row, settings.discretionaryAccountId),
+      )
+      const balanceHistory = toBalanceHistory(balanceHistoryResult.data)
+      const transactions = await readTransactions(accounts, balanceHistory)
       return {
         hiddenAccountIds: toHiddenAccountIds(hiddenAccountsResult.data),
-        accounts: (accountsResult.data ?? []).map((row) =>
-          toAccount(row, settings.discretionaryAccountId),
-        ),
+        accounts,
         recurringItems: (recurringRulesResult.data ?? []).map(toRecurringItem),
-        balanceHistory: toBalanceHistory(balanceHistoryResult.data),
+        balanceHistory,
         occurrenceOverrides: (occurrenceOverridesResult.data ?? []).map(toOccurrenceOverride),
-        transactions: (transactionsResult.data ?? []).map(toTransaction),
+        transactions,
+        recordedSpans: transactionImportsResult.data.map(toRecordedSpan),
         settings,
       }
     },
@@ -380,6 +437,7 @@ export function useRunwayData() {
     accounts: accounts.value,
     recurringItems: recurringItems.value,
     transactions: remote.value.transactions,
+    recordedSpans: remote.value.recordedSpans,
     balanceHistory: remote.value.balanceHistory,
     monthlyDiscretionarySpend: monthlyDiscretionarySpend.value,
     safetyCushion: safetyCushion.value,
@@ -472,6 +530,55 @@ export function useRunwayData() {
       throw new Error('save-failed')
     }
     await refresh()
+  }
+
+  /**
+   * What `accountId` already holds between two days, for telling an import's
+   * new transactions from ones it has seen. Read on demand: only the import
+   * screen needs it, and only for the days its file spans.
+   */
+  async function readStoredTransactions(
+    accountId: string,
+    span: { readonly from: IsoDate; readonly to: IsoDate },
+  ): Promise<StoredTransaction[]> {
+    requireUserId()
+    const { data, error: readError } = await readEveryPage((from, to) =>
+      client
+        .from('transactions')
+        .select(STORED_TRANSACTION_COLUMNS)
+        .eq('account_id', accountId)
+        .gte('occurred_on', span.from)
+        .lte('occurred_on', span.to)
+        .order('occurred_on', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, to),
+    )
+    if (readError) {
+      console.error('stored transactions read failed', { code: readError.code })
+      throw new Error('load-failed')
+    }
+    return data.map(toStoredTransaction)
+  }
+
+  /**
+   * Records a bank statement on `accountId` through `import_transactions`: its
+   * transactions, the days they cover and its closing balance, all or nothing.
+   * Resolves to how many transactions were new.
+   */
+  async function importTransactions(accountId: string, statement: Statement): Promise<number> {
+    requireUserId()
+    const { data: added, error: importError } = await client.rpc(
+      'import_transactions',
+      toImportArgs(accountId, statement),
+    )
+    if (importError || added === null) {
+      // Code only — never a description or an amount. See CLAUDE.md.
+      console.error('transaction import failed', { code: importError?.code })
+      if (importError?.code === 'PT404') throw new Error('save-failed-gone')
+      throw new Error('save-failed')
+    }
+    await refresh()
+    return added
   }
 
   /**
@@ -966,6 +1073,8 @@ export function useRunwayData() {
     accountName,
     saveAccount,
     saveBalances,
+    readStoredTransactions,
+    importTransactions,
     archiveAccount,
     restoreAccount,
     saveRecurringItem,

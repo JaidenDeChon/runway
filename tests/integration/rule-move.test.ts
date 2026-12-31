@@ -142,6 +142,7 @@ describe.skipIf(LOCAL_STACK === null)('move_recurring_rule', () => {
       accounts: seeded.accounts,
       recurringItems: await readItems(ruleIds),
       transactions: [],
+      recordedSpans: [],
       balanceHistory: [],
       monthlyDiscretionarySpend: 0,
       safetyCushion: 0,
