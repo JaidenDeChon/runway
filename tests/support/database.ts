@@ -61,7 +61,36 @@ export const USER_D = {
   password: 'runway-local-d',
 } as const
 
-export type SeedUser = typeof USER_A | typeof USER_B | typeof USER_C | typeof USER_D
+/**
+ * The households that are short only until payday: E has to move one bill to stay
+ * above its cushion, F two and G three. Read-only, like user C.
+ */
+export const USER_E = {
+  id: '00000000-0000-4000-8000-00000000000e',
+  email: 'user-e@runway.test',
+  password: 'runway-local-e',
+} as const
+
+export const USER_F = {
+  id: '00000000-0000-4000-8000-00000000000f',
+  email: 'user-f@runway.test',
+  password: 'runway-local-f',
+} as const
+
+export const USER_G = {
+  id: '00000000-0000-4000-8000-000000000010',
+  email: 'user-g@runway.test',
+  password: 'runway-local-g',
+} as const
+
+export type SeedUser =
+  | typeof USER_A
+  | typeof USER_B
+  | typeof USER_C
+  | typeof USER_D
+  | typeof USER_E
+  | typeof USER_F
+  | typeof USER_G
 
 /**
  * Resolved once at module load. `null` when the local stack is not running,

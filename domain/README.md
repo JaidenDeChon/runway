@@ -27,6 +27,8 @@ runtime APIs.
 - `types.ts` — the data model. `dates.ts` — calendar-day arithmetic, including `todayIn`, the one
   place a timezone means anything. `cadence.ts` — expanding a rule into the days it lands on.
 - `projection.ts` — the engine itself: `project`, `evaluate`, `shortfallThrough`, `upcomingBills`.
+- `bill-move.ts` — which bills to move to after the next payday when the forecast dips below the
+  cushion.
 - `discretionary.ts` — the monthly discretionary figure divided by the length of the month each day
   falls in, with the remainder distributed so a month costs exactly what the user said it costs.
 - `overrides.ts` — occurrence-level edits.

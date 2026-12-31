@@ -116,10 +116,11 @@ excluded from Biome for that reason.
 **never** sent by `supabase db push` and must never be run against the hosted
 project.
 
-It creates four synthetic users. Two of them are there because proving user A
+It creates seven synthetic users. Two of them are there because proving user A
 cannot read user B's rows takes two users; the third is the short household,
 which the app needs and neither of the others is; the fourth (issue #7) is the
-empty household the accounts screen's write flows and its E2E suite use:
+empty household the accounts screen's write flows and its E2E suite use. The last
+three are short only until payday, for the dashboard's bill-moving advice:
 
 | | id | credentials | scenario |
 | --- | --- | --- | --- |
@@ -127,6 +128,9 @@ empty household the accounts screen's write flows and its E2E suite use:
 | User B | `00000000-0000-4000-8000-00000000000b` | `user-b@runway.test` / `runway-local-b` | mirrors nothing; cross-user rows for the RLS probes |
 | User C | `00000000-0000-4000-8000-00000000000c` | `user-c@runway.test` / `runway-local-c` | mirrors `createShortSeedData()` — the short household |
 | User D | `00000000-0000-4000-8000-00000000000d` | `user-d@runway.test` / `runway-local-d` | the empty household — no accounts, no rules, no transactions |
+| User E | `00000000-0000-4000-8000-00000000000e` | `user-e@runway.test` / `runway-local-e` | short until payday; moving one bill fixes it. Dated from the day you seed |
+| User F | `00000000-0000-4000-8000-00000000000f` | `user-f@runway.test` / `runway-local-f` | the same, with two bills to move |
+| User G | `00000000-0000-4000-8000-000000000010` | `user-g@runway.test` / `runway-local-g` | the same, with three |
 
 Ids are pinned constants so tests and future seed data can reference them
 directly. `tests/support/database.ts` mirrors them — change one, change both.
