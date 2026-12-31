@@ -45,6 +45,9 @@ jobs:
       - name: Production build
         run: bun run build
 
+      - name: Bundle size budget
+        run: bun run check:bundle
+
   database:
     name: Migrations, generated types, RLS
     runs-on: ubuntu-latest

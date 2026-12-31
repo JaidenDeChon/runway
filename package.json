@@ -24,6 +24,7 @@
     "postinstall": "nuxt prepare",
     "lint": "biome ci .",
     "lint:fix": "biome check --write .",
+    "check:bundle": "bun scripts/check-bundle-budget.ts",
     "format": "biome format --write .",
     "typecheck": "nuxt typecheck && tsc -p tsconfig.domain.json && tsc -p tsconfig.tests.json && tsc -p tsconfig.e2e.json",
     "test": "vitest run",

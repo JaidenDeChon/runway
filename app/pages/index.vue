@@ -226,14 +226,17 @@ const projection = computed(() =>
  *
  * The legend shows each account's closing balance whether or not its line is on
  * the chart, so it cannot read from a projection the selection has narrowed —
- * deselecting an account would otherwise replace its figure with today's.
+ * deselecting an account would otherwise replace its figure with today's. With
+ * nothing deselected the two are the same work, so it is done once.
  */
 const legendProjection = computed(() =>
-  project(data.value, {
-    start: windowStart.value,
-    end: windowEnd.value,
-    overrides: previewOverrides.value,
-  }),
+  selectedAccountIds.value.length === accounts.value.length
+    ? projection.value
+    : project(data.value, {
+        start: windowStart.value,
+        end: windowEnd.value,
+        overrides: previewOverrides.value,
+      }),
 )
 
 /** Index of today in the series — the origin for ticks, the rule, and the verdict. */

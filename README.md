@@ -35,6 +35,7 @@ command that reads them out of the running stack.
 | `bun run build` | Production build (Nitro `node-server` preset). |
 | `bun run generate` | Static site generation. |
 | `bun run preview` | Preview a production build locally. |
+| `bun run check:bundle` | What each page downloads, against a budget. Needs a build. CI-enforced. |
 | `bun run lint` | Biome, check mode (`biome ci .`). CI-enforced. |
 | `bun run lint:fix` | Biome, write mode — fixes lint issues and formatting. |
 | `bun run format` | Biome, format-only write mode. |
@@ -149,7 +150,7 @@ Two things worth knowing before you touch any of it:
 
 Every PR and every push to `main` runs, via GitHub Actions:
 
-- **Lint, typecheck, test, build** — `bun run lint && bun run typecheck && bun run test:unit && bun run build`, in that order.
+- **Lint, typecheck, test, build** — `bun run lint && bun run typecheck && bun run test:unit && bun run build && bun run check:bundle`, in that order.
 - **Migrations, generated types, RLS** — brings a Supabase stack up from nothing (which is what proves every migration applies from zero), checks the generated types are not stale, and runs the full Vitest suite with skipping banned.
 - **E2E (Playwright)** — runs the browser suite against the app, uploading traces and screenshots for anything that failed.
 - **Trivy filesystem scan** — fails on HIGH/CRITICAL vulnerabilities or secrets.

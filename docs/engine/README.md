@@ -398,6 +398,12 @@ asserts it, and asserts that eight times the window costs about six times the
 work rather than sixty — the point is to catch a walk that stopped being linear,
 not a 20% drift on a busy CI runner.
 
+It asserts the same about history. The walk starts at the last reading taken at
+or before the window opens, because that reading contains everything before it,
+so years of readings and transactions cost next to nothing.
+[docs/performance.md](../performance.md) has the figures at ten accounts, fifty
+rules and two years, and why this doesn't run in a worker.
+
 ## How it is tested
 
 | Suite | What it proves |

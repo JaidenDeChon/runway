@@ -227,31 +227,32 @@ export function useRunwayData() {
           .order('id', { ascending: true }),
         client.from('user_settings').select(USER_SETTINGS_COLUMNS).maybeSingle(),
         client.from('dashboard_hidden_accounts').select(HIDDEN_ACCOUNT_COLUMNS),
-        // Ascending, unlike every other query above: this table is
-        // append-only and grows with every balance correction, so it is the
-        // one that can actually reach PostgREST's `max_rows` cap
-        // (`supabase/config.toml`) — and the row `readingsFor` cannot afford
-        // to lose to that cap is the *oldest* one, since it anchors the
-        // backward fill for everything before it (see `domain/projection.ts`
-        // `project`'s `earliestAsOf`). Ascending order means a truncation
-        // drops the newest superseded readings instead, which only costs
-        // some mid-history precision, never the anchor.
-        client
-          .from('balance_readings')
-          .select(BALANCE_READING_COLUMNS)
-          .order('as_of', { ascending: true }),
+        // Every balance correction adds a row, so this is one of the reads that
+        // outgrows a single page.
+        readEveryPage((from, to) =>
+          client
+            .from('balance_readings')
+            .select(BALANCE_READING_COLUMNS)
+            .order('as_of', { ascending: true })
+            .order('id', { ascending: true })
+            .range(from, to),
+        ),
         // The overlay read (issue #15): only the hand-edited, still-projected
         // rows — a settled occurrence (`confirmed`/`skipped`) is
         // reconciliation's concern (#26) and must stay inert here. One row
         // per overridden occurrence, so this is never the table `occurrences`
         // reads in bulk — `regenerate_occurrences` remains the only bulk
         // reader/writer, over its own RPC connection.
-        client
-          .from('occurrences')
-          .select(OVERRIDE_COLUMNS)
-          .eq('is_overridden', true)
-          .eq('status', 'projected')
-          .order('projected_date', { ascending: true }),
+        readEveryPage((from, to) =>
+          client
+            .from('occurrences')
+            .select(OVERRIDE_COLUMNS)
+            .eq('is_overridden', true)
+            .eq('status', 'projected')
+            .order('projected_date', { ascending: true })
+            .order('id', { ascending: true })
+            .range(from, to),
+        ),
         readEveryPage((from, to) =>
           client
             .from('transaction_imports')
