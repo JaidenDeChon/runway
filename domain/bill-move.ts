@@ -85,9 +85,11 @@ function biggestFirst(a: Occurrence, b: Occurrence): number {
  */
 function movableBills(ahead: readonly Occurrence[], newDate: IsoDate): Occurrence[] {
   const due = ahead.filter(({ date, amount }) => amount < 0 && compareDates(date, newDate) <= 0)
+  const repeats = ({ itemId }: Occurrence): boolean =>
+    due.filter((other) => other.itemId === itemId).length > 1
+
   return due
-    .filter(({ itemId }) => due.filter((other) => other.itemId === itemId).length === 1)
-    .filter(({ date }) => compareDates(date, newDate) < 0)
+    .filter((bill) => compareDates(bill.date, newDate) < 0 && !repeats(bill))
     .sort(biggestFirst)
 }
 

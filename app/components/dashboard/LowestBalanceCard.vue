@@ -19,7 +19,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { ARROW_LINK } from '@/lib/arrow-link'
-import { billMoveAdvice, billMoveHeading } from '@/lib/bill-move'
+import { billMoveWording } from '@/lib/bill-move'
 import { formatDateShort, formatDaysAway, formatMoney } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { IsoDate } from '~~/domain/dates'
@@ -47,14 +47,7 @@ const badgeLabel = computed(() => {
   return `Short by ${formatMoney(props.verdict.shortfall)}`
 })
 
-const billMove = computed(() => {
-  const [first, ...others] = props.billsToMove.map(({ label }) => label)
-  if (first === undefined) return null
-  return {
-    heading: billMoveHeading([first, ...others]),
-    advice: billMoveAdvice([first, ...others]),
-  }
-})
+const billMove = computed(() => billMoveWording(props.billsToMove.map(({ label }) => label)))
 
 const meta = computed(() => {
   const lowest = props.verdict.lowest
@@ -87,7 +80,7 @@ const meta = computed(() => {
     </div>
 
     <div v-if="props.verdict.status === 'short'" class="px-4 lg:px-6">
-      <Alert variant="destructive" class="gap-1 border-destructive/30 bg-destructive/10">
+      <Alert variant="destructive" class="border-destructive/30 bg-destructive/10">
         <template v-if="billMove">
           <AlertTitle class="font-semibold">{{ billMove.heading }}</AlertTitle>
           <AlertDescription>{{ billMove.advice }}</AlertDescription>

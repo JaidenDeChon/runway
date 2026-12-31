@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { billMoveAdvice, billMoveHeading } from './bill-move'
+import { billMoveWording } from './bill-move'
 
 describe('the wording for bills to move', () => {
   it.each([
@@ -19,7 +19,10 @@ describe('the wording for bills to move', () => {
       'We recommend moving Rent, Internet, and Electric to after your next payday',
     ],
   ] as const)('for %j', (names, heading, advice) => {
-    expect(billMoveHeading(names)).toBe(heading)
-    expect(billMoveAdvice(names)).toBe(advice)
+    expect(billMoveWording(names)).toEqual({ heading, advice })
+  })
+
+  it('has nothing to say when there is nothing to move', () => {
+    expect(billMoveWording([])).toBeNull()
   })
 })
